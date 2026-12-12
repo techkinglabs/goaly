@@ -46,22 +46,6 @@ class DailyEntryServiceTest {
     }
 
     @Test
-    void testGetEntriesByGoalId() {
-        Long goalId = 1L;
-        List<DailyEntry> entries = Arrays.asList(
-            new DailyEntry(),
-            new DailyEntry()
-        );
-
-        when(dailyEntryRepository.findByGoalIdOrderByEntryDate(goalId)).thenReturn(entries);
-
-        List<DailyEntry> result = dailyEntryService.getEntriesByGoalId(goalId);
-
-        assertEquals(entries, result);
-        verify(dailyEntryRepository).findByGoalIdOrderByEntryDate(goalId);
-    }
-
-    @Test
     void testCreateDailyEntrySnapshotsEffectiveTarget() {
         DailyEntry entry = new DailyEntry();
         entry.setGoalId(1L);
@@ -196,5 +180,20 @@ class DailyEntryServiceTest {
         future.setActualValue(new BigDecimal("5"));
 
         assertThrows(IllegalArgumentException.class, () -> service.createDailyEntry(future));
+    }
+
+    @Test
+    void testGetEntriesPageRejectsInvalidPagingAndSort() {
+        assertThrows(IllegalArgumentException.class,
+                () -> dailyEntryService.getEntriesPage(null, null, null, -1, 20, "entryDate", false));
+        assertThrows(IllegalArgumentException.class,
+                () -> dailyEntryService.getEntriesPage(null, null, null, 0, 0, "entryDate", false));
+        assertThrows(IllegalArgumentException.class,
+                () -> dailyEntryService.getEntriesPage(null, null, null, 0, 101, "entryDate", false));
+        assertThrows(IllegalArgumentException.class,
+                () -> dailyEntryService.getEntriesPage(null, null, null, 0, 20, "note; DROP TABLE", false));
+        assertThrows(IllegalArgumentException.class,
+                () -> dailyEntryService.getEntriesPage(null,
+                        LocalDate.of(2026, 1, 2), LocalDate.of(2026, 1, 1), 0, 20, "entryDate", false));
     }
 }

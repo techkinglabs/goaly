@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import type { DailyEntry, DailyEntryPayload, Goal, GoalFilter, GoalPayload } from '../../types';
+import type { DailyEntryPayload, Goal, GoalFilter, GoalPayload } from '../../types';
 import { GOAL_FILTERS, GOAL_FILTER_LABELS } from '../../types';
 import GoalDetail from '../GoalDetail';
 import GoalForm from '../GoalForm';
@@ -11,7 +11,6 @@ import { PlusIcon } from '../ui/icons';
 
 interface GoalsViewProps {
   goals: Goal[];
-  entries: DailyEntry[];
   totalsByGoalId: Map<number, number>;
   weekTotalsByGoalId: Map<number, number>;
   selectedGoal: Goal | null;
@@ -36,7 +35,6 @@ interface GoalsViewProps {
 
 const GoalsView: React.FC<GoalsViewProps> = ({
   goals,
-  entries,
   totalsByGoalId,
   weekTotalsByGoalId,
   selectedGoal,
@@ -124,7 +122,6 @@ const GoalsView: React.FC<GoalsViewProps> = ({
               // Remount when the selection changes so local UI state resets.
               key={selectedGoal.id}
               goal={selectedGoal}
-              entries={entries}
               isDarkMode={isDarkMode}
               onCreateEntry={onCreateEntry}
               onUpdateEntry={onUpdateEntry}

@@ -6,7 +6,6 @@ import Modal from '../ui/Modal';
 import { PlusIcon } from '../ui/icons';
 
 interface EntriesViewProps {
-  entries: DailyEntry[];
   goals: Goal[];
   onCreateEntry: (payload: DailyEntryPayload) => Promise<unknown>;
   onUpdateEntry: (id: number, payload: DailyEntryPayload) => Promise<unknown>;
@@ -17,7 +16,6 @@ interface EntriesViewProps {
 }
 
 const EntriesView: React.FC<EntriesViewProps> = ({
-  entries,
   goals,
   onCreateEntry,
   onUpdateEntry,
@@ -62,7 +60,6 @@ const EntriesView: React.FC<EntriesViewProps> = ({
       </div>
 
       <DailyEntryList
-        entries={entries}
         goals={goals}
         onEdit={setEditingEntry}
         onDelete={onDeleteEntry}

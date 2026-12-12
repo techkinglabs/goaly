@@ -1,19 +1,19 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-react';
-import type { DailyEntry, Goal } from '../types';
+import type { DailyEntry, EntrySortField, Goal } from '../types';
+import { useEntryPage } from '../hooks/useEntryPage';
 import { formatDate } from '../utils/date';
 import { formatNumber, formatPercent } from '../utils/format';
 import EmptyState from './ui/EmptyState';
 
 interface DailyEntryListProps {
-  entries: DailyEntry[];
   goals: Goal[];
   onEdit?: (entry: DailyEntry) => void;
   onDelete?: (id: number) => void;
   deletingEntryId?: number | null;
 }
 
-type SortKey = 'goal' | 'entryDate' | 'actualValue' | 'targetValue' | 'progress';
+type SortKey = EntrySortField;
 
 interface EntryRowProps {
   entry: DailyEntry;
@@ -85,7 +85,6 @@ const EntryRow = React.memo<EntryRowProps>(
 EntryRow.displayName = 'EntryRow';
 
 const DailyEntryList: React.FC<DailyEntryListProps> = ({
-  entries,
   goals,
   onEdit,
   onDelete,
@@ -96,6 +95,8 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
   const [goalFilter, setGoalFilter] = useState<number | null>(null);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(20);
 
   const goalNameMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -108,42 +109,29 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
     [goalNameMap]
   );
 
-  const filteredSorted = useMemo(() => {
-    let result = entries;
-
-    if (goalFilter != null) result = result.filter((entry) => entry.goalId === goalFilter);
-    // `YYYY-MM-DD` strings compare chronologically, so no Date parsing needed.
-    if (dateFrom) result = result.filter((entry) => entry.entryDate >= dateFrom);
-    if (dateTo) result = result.filter((entry) => entry.entryDate <= dateTo);
-
-    return [...result].sort((a, b) => {
-      let comparison = 0;
-      switch (sortKey) {
-        case 'goal':
-          comparison = getGoalName(a.goalId).localeCompare(getGoalName(b.goalId));
-          break;
-        case 'entryDate':
-          comparison = a.entryDate.localeCompare(b.entryDate);
-          break;
-        case 'actualValue':
-          comparison = a.actualValue - b.actualValue;
-          break;
-        case 'targetValue':
-          comparison = a.targetValue - b.targetValue;
-          break;
-        case 'progress':
-          comparison =
-            a.actualValue / (a.targetValue || 1) - b.actualValue / (b.targetValue || 1);
-          break;
-      }
-      return sortAsc ? comparison : -comparison;
-    });
-  }, [entries, goalFilter, dateFrom, dateTo, sortKey, sortAsc, getGoalName]);
+  // Only the visible page is fetched; filters, sorting and paging run
+  // in the database (GET /api/entries?page&size&goalId&dateFrom&dateTo).
+  const pageQuery = useEntryPage({
+    goalId: goalFilter ?? undefined,
+    dateFrom: dateFrom || undefined,
+    dateTo: dateTo || undefined,
+    page,
+    size: pageSize,
+    sortField: sortKey,
+    sortDirection: sortAsc ? 'asc' : 'desc',
+  });
+  const currentPage = pageQuery.data;
+  const pageItems = currentPage?.content ?? [];
+  const totalElements = currentPage?.totalElements ?? 0;
+  const totalPages = currentPage?.totalPages ?? 1;
+  const shownFrom = totalElements === 0 ? 0 : page * pageSize + 1;
+  const shownTo = page * pageSize + pageItems.length;
 
   const toggleSort = useCallback(
     (key: SortKey) => {
       // Updater functions must stay pure, so branch on current state here
       // rather than nesting a setState inside another updater.
+      setPage(0);
       if (sortKey === key) {
         setSortAsc((previous) => !previous);
       } else {
@@ -160,14 +148,16 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
     setGoalFilter(null);
     setDateFrom('');
     setDateTo('');
+    setPage(0);
   }, []);
 
-  const columns: Array<{ key: SortKey; label: string }> = [
-    { key: 'goal', label: 'Goal' },
+
+  const columns: Array<{ key: SortKey | null; label: string }> = [
+    { key: null, label: 'Goal' },
     { key: 'entryDate', label: 'Date' },
     { key: 'actualValue', label: 'Actual' },
     { key: 'targetValue', label: 'Target' },
-    { key: 'progress', label: 'Progress' },
+    { key: null, label: 'Progress' },
   ];
 
   return (
@@ -176,7 +166,7 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
         <select
           className="form-input mb-0 w-auto"
           value={goalFilter ?? ''}
-          onChange={(event) => setGoalFilter(event.target.value ? Number(event.target.value) : null)}
+          onChange={(event) => { setGoalFilter(event.target.value ? Number(event.target.value) : null); setPage(0); }}
           aria-label="Filter by goal"
         >
           <option value="">All Goals</option>
@@ -190,14 +180,14 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
           type="date"
           className="form-input mb-0 w-auto"
           value={dateFrom}
-          onChange={(event) => setDateFrom(event.target.value)}
+          onChange={(event) => { setDateFrom(event.target.value); setPage(0); }}
           aria-label="From date"
         />
         <input
           type="date"
           className="form-input mb-0 w-auto"
           value={dateTo}
-          onChange={(event) => setDateTo(event.target.value)}
+          onChange={(event) => { setDateTo(event.target.value); setPage(0); }}
           aria-label="To date"
         />
         {hasFilters ? (
@@ -212,21 +202,25 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
           <thead>
             <tr>
               {columns.map(({ key, label }) => (
-                <th key={key} scope="col" aria-sort={sortKey === key ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
-                  <button
-                    type="button"
-                    className="flex items-center font-semibold"
-                    onClick={() => toggleSort(key)}
-                  >
-                    {label}
-                    {sortKey === key ? (
-                      sortAsc ? (
-                        <ArrowUp size={14} className="ml-1 inline" />
-                      ) : (
-                        <ArrowDown size={14} className="ml-1 inline" />
-                      )
-                    ) : null}
-                  </button>
+                <th key={label} scope="col" aria-sort={key != null && sortKey === key ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
+                  {key != null ? (
+                    <button
+                      type="button"
+                      className="flex items-center font-semibold"
+                      onClick={() => toggleSort(key)}
+                    >
+                      {label}
+                      {sortKey === key ? (
+                        sortAsc ? (
+                          <ArrowUp size={14} className="ml-1 inline" />
+                        ) : (
+                          <ArrowDown size={14} className="ml-1 inline" />
+                        )
+                      ) : null}
+                    </button>
+                  ) : (
+                    label
+                  )}
                 </th>
               ))}
               <th scope="col">Actions</th>
@@ -234,7 +228,7 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
           </thead>
 
           <tbody>
-            {filteredSorted.map((entry) => (
+            {pageItems.map((entry) => (
               <EntryRow
                 key={entry.id}
                 entry={entry}
@@ -248,7 +242,7 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
           </tbody>
         </table>
 
-        {filteredSorted.length === 0 ? (
+        {!pageQuery.isLoading && totalElements === 0 ? (
           <EmptyState
             title={hasFilters ? 'No entries match your filters' : 'No daily entries yet'}
             description={
@@ -266,6 +260,50 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
           />
         ) : null}
       </div>
+
+      {totalElements > 0 ? (
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-[var(--text-secondary)]">
+          <span>
+            Showing {shownFrom}–{shownTo} of {totalElements}
+          </span>
+          <label className="flex items-center gap-2">
+            Per page
+            <select
+              className="form-input mb-0 w-auto"
+              value={pageSize}
+              onChange={(event) => { setPageSize(Number(event.target.value)); setPage(0); }}
+              aria-label="Entries per page"
+            >
+              {[10, 20, 50].map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-secondary mb-0"
+              disabled={page <= 0}
+              onClick={() => setPage(page - 1)}
+            >
+              Previous
+            </button>
+            <span aria-live="polite">
+              Page {page + 1} / {totalPages}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary mb-0"
+              disabled={page + 1 >= totalPages}
+              onClick={() => setPage(page + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };

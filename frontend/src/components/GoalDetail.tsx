@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import type { ChartRange, DailyEntry, DailyEntryPayload, Goal } from '../types';
 import { useTargetHistory } from '../hooks/useTargetHistory';
+import { useEntryPage, useGoalWeeklySummary } from '../hooks/useEntryPage';
 import { useAsyncAction } from '../hooks/useAsyncAction';
 import { derivePeriodEquivalents, effectiveHistoryEntry } from '../utils/goalMath';
 import { todayISO } from '../utils/date';
@@ -11,7 +12,6 @@ import GoalTargetHistory from './goal-detail/GoalTargetHistory';
 
 interface GoalDetailProps {
   goal: Goal;
-  entries: DailyEntry[];
   isDarkMode: boolean;
   onCreateEntry: (payload: DailyEntryPayload) => Promise<unknown>;
   onUpdateEntry: (id: number, payload: DailyEntryPayload) => Promise<unknown>;
@@ -32,7 +32,6 @@ interface GoalDetailProps {
  */
 const GoalDetail: React.FC<GoalDetailProps> = ({
   goal,
-  entries,
   isDarkMode,
   onCreateEntry,
   onUpdateEntry,
@@ -47,14 +46,18 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
   const { addTarget, updateTarget, deleteTarget, isAdding, isUpdating, isDeleting } =
     useTargetHistory(goal.id, onGoalUpdated);
 
-  // Entries for this goal, sorted chronologically.
-  const goalEntries = useMemo(
-    () =>
-      entries
-        .filter((entry) => entry.goalId === goal.id)
-        .sort((a, b) => a.entryDate.localeCompare(b.entryDate)),
-    [entries, goal.id]
-  );
+  // Only the visible page of this goal's entries is fetched (newest
+  // first); stats come from server-side aggregates, not entry rows.
+  const [entriesPage, setEntriesPage] = useState(0);
+  const entriesPageSize = 20;
+  const entriesQuery = useEntryPage({
+    goalId: goal.id,
+    page: entriesPage,
+    size: entriesPageSize,
+    sortField: 'entryDate',
+    sortDirection: 'desc',
+  });
+  const weeklySummaryQuery = useGoalWeeklySummary(goal.id);
 
   const handleCreateEntry = useCallback(
     (values: InlineEntryValues) =>
@@ -130,7 +133,7 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
 
   return (
     <div>
-      <GoalStats goal={goal} entries={goalEntries} />
+      <GoalStats goal={goal} weeklySummary={weeklySummaryQuery.data} />
 
       <GoalProgressChart
         goal={goal}
@@ -149,7 +152,12 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
 
        <GoalEntriesTable
          goal={goal}
-         entries={goalEntries}
+         entries={entriesQuery.data?.content ?? []}
+         page={entriesPage}
+         pageSize={entriesPageSize}
+         totalPages={entriesQuery.data?.totalPages ?? 1}
+         totalElements={entriesQuery.data?.totalElements ?? 0}
+         onPageChange={setEntriesPage}
          onCreate={handleCreateEntry}
          onUpdate={handleUpdateEntry}
          onDelete={onDeleteEntry}

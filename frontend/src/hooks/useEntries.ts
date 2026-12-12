@@ -2,19 +2,24 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { queryKeys } from '../lib/queryClient';
 import { entriesService } from '../services/entriesService';
-import type { DailyEntry, DailyEntryPayload } from '../types';
-import { weeklyTotal } from '../utils/goalMath';
+import type { DailyEntryPayload } from '../types';
+import { startOfWeek, toLocalISODate, today } from '../utils/date';
 
-/** Single source of truth for daily-entry data. */
+/**
+ * Entry mutations plus per-goal totals for the goal list.
+ *
+ * Entry rows themselves are never loaded wholesale: lists fetch one
+ * server-side page via `useEntryPage`, and aggregates come from
+ * `/api/entries/totals` and `/api/entries/summary`.
+ */
 export function useEntries() {
   const queryClient = useQueryClient();
+  const weekFrom = toLocalISODate(startOfWeek(today()));
 
-  const query = useQuery({
-    queryKey: queryKeys.entries.list(),
-    queryFn: ({ signal }) => entriesService.list(signal),
+  const totalsQuery = useQuery({
+    queryKey: queryKeys.entries.totals(weekFrom),
+    queryFn: ({ signal }) => entriesService.totals(weekFrom, signal),
   });
-
-  const entries = query.data ?? [];
 
   const invalidate = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.entries.all });
@@ -38,53 +43,26 @@ export function useEntries() {
     onSuccess: invalidate,
   });
 
-  /**
-   * `goalId -> total actual value`, computed once per entries change.
-   * Previously every GoalList row ran its own `filter().reduce()` on every
-   * render, i.e. O(goals × entries) per render; this is O(entries) once.
-   */
   const totalsByGoalId = useMemo(() => {
     const totals = new Map<number, number>();
-    for (const entry of entries) {
-      totals.set(entry.goalId, (totals.get(entry.goalId) ?? 0) + (entry.actualValue ?? 0));
-    }
+    for (const row of totalsQuery.data ?? []) totals.set(row.goalId, row.total);
     return totals;
-  }, [entries]);
+  }, [totalsQuery.data]);
 
-  /** `goalId -> entries`, so detail views avoid repeated full scans. */
-  const entriesByGoalId = useMemo(() => {
-    const grouped = new Map<number, DailyEntry[]>();
-    for (const entry of entries) {
-      const bucket = grouped.get(entry.goalId);
-      if (bucket) bucket.push(entry);
-      else grouped.set(entry.goalId, [entry]);
-    }
-    return grouped;
-  }, [entries]);
-
-  /**
-   * `goalId -> total actual value for the current week`, so the goal-list
-   * progress matches the Goal Details "this week" figure and resets to 0 on a
-   * new week. Computed once per entries change from the per-goal buckets.
-   */
   const weekTotalsByGoalId = useMemo(() => {
     const totals = new Map<number, number>();
-    for (const [goalId, goalEntries] of entriesByGoalId) {
-      totals.set(goalId, weeklyTotal(goalEntries));
-    }
+    for (const row of totalsQuery.data ?? []) totals.set(row.goalId, row.weekTotal);
     return totals;
-  }, [entriesByGoalId]);
+  }, [totalsQuery.data]);
 
   return {
-    entries,
     totalsByGoalId,
     weekTotalsByGoalId,
-    entriesByGoalId,
 
-    isLoading: query.isLoading,
-    isFetching: query.isFetching,
-    error: query.error,
-    refetch: query.refetch,
+    isLoading: totalsQuery.isLoading,
+    isFetching: totalsQuery.isFetching,
+    error: totalsQuery.error,
+    refetch: totalsQuery.refetch,
 
     createEntry: createMutation.mutateAsync,
     updateEntry: updateMutation.mutateAsync,

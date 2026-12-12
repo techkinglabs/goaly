@@ -46,7 +46,6 @@ const App: React.FC = () => {
   const { goals: allGoals, isLoading: isLoadingAllGoals } = useGoals('all');
 
   const {
-    entries,
     totalsByGoalId,
     weekTotalsByGoalId,
     isLoading: isLoadingEntries,
@@ -165,7 +164,6 @@ const App: React.FC = () => {
             {activeTab === 'goals' ? (
               <GoalsView
                 goals={goals}
-                entries={entries}
                 totalsByGoalId={totalsByGoalId}
                 weekTotalsByGoalId={weekTotalsByGoalId}
                 selectedGoal={selectedGoal}
@@ -191,7 +189,6 @@ const App: React.FC = () => {
 
              {activeTab === 'entries' ? (
                <EntriesView
-                 entries={entries}
                  goals={allGoals}
                  onCreateEntry={handleCreateEntry}
                  onUpdateEntry={handleUpdateEntry}

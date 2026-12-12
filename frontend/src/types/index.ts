@@ -103,3 +103,31 @@ export const GOAL_PERIOD_LABELS: Record<GoalPeriod, string> = {
 
 /** Predefined unit options; anything else is entered as a custom unit. */
 export const PREDEFINED_UNITS = ['km', 'min', 'hours', 'steps', 'kcal', 'protein'] as const;
+
+/** Page envelope returned by paged list endpoints. */
+export interface PageResponse<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export type EntrySortField = 'entryDate' | 'actualValue' | 'targetValue' | 'goalId';
+
+export interface EntryPageParams {
+  goalId?: number;
+  dateFrom?: ISODateString;
+  dateTo?: ISODateString;
+  page: number;
+  size: number;
+  sortField: EntrySortField;
+  sortDirection: 'asc' | 'desc';
+}
+
+/** Per-goal sums from GET /api/entries/totals. */
+export interface EntryTotals {
+  goalId: number;
+  total: number;
+  weekTotal: number;
+}

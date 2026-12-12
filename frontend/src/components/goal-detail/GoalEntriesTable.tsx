@@ -16,7 +16,13 @@ export interface InlineEntryValues {
 
 interface GoalEntriesTableProps {
   goal: Goal;
+  /** One server-side page of entries, newest first. */
   entries: DailyEntry[];
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  totalElements: number;
+  onPageChange: (page: number) => void;
   onCreate: (values: InlineEntryValues) => void | Promise<unknown>;
   onUpdate?: (entry: DailyEntry, values: InlineEntryValues) => void | Promise<unknown>;
   onDelete?: (id: number) => void | Promise<unknown>;
@@ -57,6 +63,11 @@ function useRowKeyDown(onEnter: () => void, onEscape: () => void) {
 const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
   goal,
   entries,
+  page,
+  pageSize,
+  totalPages,
+  totalElements,
+  onPageChange,
   onCreate,
   onUpdate,
   onDelete,
@@ -72,11 +83,8 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
   const [editForm, setEditForm] = useState<RowForm>(emptyRow);
   const [editErrors, setEditErrors] = useState<Record<string, string>>({});
 
-  // Newest first.
-  const recentEntries = useMemo(
-    () => [...entries].sort((a, b) => b.entryDate.localeCompare(a.entryDate)),
-    [entries]
-  );
+  // The server returns the page newest first; no client sorting.
+  const recentEntries = entries;
 
   const startAdd = useCallback(() => {
     setAddForm(emptyRow());
@@ -378,6 +386,36 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
           </tbody>
         </table>
       </div>
+
+      {totalElements > 0 ? (
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-[var(--text-secondary)]">
+          <span>
+            Showing {page * pageSize + (entries.length > 0 ? 1 : 0)}–
+            {page * pageSize + entries.length} of {totalElements}
+          </span>
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-secondary mb-0"
+              disabled={page <= 0}
+              onClick={() => onPageChange(page - 1)}
+            >
+              Previous
+            </button>
+            <span aria-live="polite">
+              Page {page + 1} / {totalPages}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary mb-0"
+              disabled={page + 1 >= totalPages}
+              onClick={() => onPageChange(page + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };

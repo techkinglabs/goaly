@@ -2,6 +2,8 @@ package org.techkinglabs.controller;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
@@ -154,7 +156,7 @@ class DailyEntryControllerValidationTest {
     }
 
     @Test
-    void getAllDailyEntriesShouldReturn200() throws Exception {
+    void getEntriesPageShouldReturnPageEnvelope() throws Exception {
         DailyEntry entry1 = createDailyEntry();
 
         DailyEntry entry2 = createDailyEntry();
@@ -162,16 +164,20 @@ class DailyEntryControllerValidationTest {
         entry2.setActualValue(BigDecimal.TEN);
         entry2.setEntryDate(LocalDate.of(2026, 9, 22));
 
-        when(dailyEntryService.getAllEntries())
-                .thenReturn(List.of(entry1, entry2));
+        when(dailyEntryService.getEntriesPage(null, null, null, 0, 20, "entryDate", false))
+                .thenReturn(new PageImpl<>(List.of(entry1, entry2), PageRequest.of(0, 20), 42));
 
         mockMvc.perform(get("/api/entries"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)))
-                .andExpect(jsonPath("$[0].id").value(1))
-                .andExpect(jsonPath("$[1].id").value(2));
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.content[0].id").value(1))
+                .andExpect(jsonPath("$.content[1].id").value(2))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(42))
+                .andExpect(jsonPath("$.totalPages").value(3));
 
-        verify(dailyEntryService).getAllEntries();
+        verify(dailyEntryService).getEntriesPage(null, null, null, 0, 20, "entryDate", false);
     }
 
     @Test

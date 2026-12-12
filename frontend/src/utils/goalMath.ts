@@ -488,42 +488,6 @@ export function buildProgressSeries(
   return points;
 }
 
-export interface WeeklyChange {
-  thisWeek: number;
-  lastWeek: number;
-  changePct: number;
-  hasChange: boolean;
-}
-
-/** This week vs. last week totals and the percentage delta. */
-export function computeWeeklyChange(entries: DailyEntry[]): WeeklyChange {
-  const base = today();
-  const thisWeekStart = startOfWeek(base);
-  const lastWeekStart = addDays(thisWeekStart, -7);
-
-  const endOfToday = new Date(base);
-  endOfToday.setHours(23, 59, 59, 999);
-
-  const sumRange = (start: Date, end: Date): number =>
-    entries.reduce((sum, entry) => {
-      const date = parseLocalDate(entry.entryDate);
-      return date >= start && date < end ? sum + entry.actualValue : sum;
-    }, 0);
-
-  const thisWeek = sumRange(thisWeekStart, endOfToday);
-  const lastWeek = sumRange(lastWeekStart, thisWeekStart);
-
-  if (lastWeek === 0) {
-    return { thisWeek, lastWeek, changePct: thisWeek > 0 ? 100 : 0, hasChange: thisWeek > 0 };
-  }
-  return {
-    thisWeek,
-    lastWeek,
-    changePct: ((thisWeek - lastWeek) / lastWeek) * 100,
-    hasChange: true,
-  };
-}
-
 /** Sums `actualValue`, guarding against nullish values. */
 export function sumActual(entries: DailyEntry[]): number {
   return entries.reduce((sum, entry) => sum + (entry.actualValue ?? 0), 0);
@@ -532,21 +496,6 @@ export function sumActual(entries: DailyEntry[]): number {
 /** Percent of target achieved; 0 when the target is missing/zero. */
 export function dailyProgressPercent(actual: number, target: number): number {
   return target > 0 ? (actual / target) * 100 : 0;
-}
-
-/**
- * Sum of `actualValue` for entries that fall in the current week
- * (Monday 00:00 through end of today). Used so goal-list progress matches
- * the Goal Details "this week" figure and resets to 0 on a new week.
- */
-export function weeklyTotal(entries: DailyEntry[]): number {
-  const weekStart = startOfWeek(today());
-  const endOfToday = new Date(today());
-  endOfToday.setHours(23, 59, 59, 999);
-  return entries.reduce((sum, entry) => {
-    const date = parseLocalDate(entry.entryDate);
-    return date >= weekStart && date <= endOfToday ? sum + (entry.actualValue ?? 0) : sum;
-  }, 0);
 }
 
 /** Human-readable label for a goal period, e.g. "week" -> "Week". */

@@ -1,34 +1,35 @@
 import React, { useMemo } from 'react';
-import type { DailyEntry, Goal } from '../../types';
+import type { Goal } from '../../types';
+import type { WeeklySummary } from '../../hooks/useEntryPage';
 import {
-  computeWeeklyChange,
   derivePeriodTargets,
   dailyProgressPercent,
   effectiveGoalTarget,
 } from '../../utils/goalMath';
-import { startOfWeek, today, parseLocalDate } from '../../utils/date';
 import { formatNumber, formatPercent } from '../../utils/format';
 
 interface GoalStatsProps {
   goal: Goal;
-  entries: DailyEntry[];
+  /** This/last week sums aggregated by the server; undefined while loading. */
+  weeklySummary?: WeeklySummary;
 }
 
 /** Header + summary tiles for a goal. */
-const GoalStats: React.FC<GoalStatsProps> = ({ goal, entries }) => {
-  const totalActual = useMemo(() => {
-    const weekStart = startOfWeek(today());
-    const endOfToday = new Date(today());
-    endOfToday.setHours(23, 59, 59, 999);
-    return entries.reduce(
-      (sum, entry) => {
-        const date = parseLocalDate(entry.entryDate);
-        return date >= weekStart && date <= endOfToday ? sum + entry.actualValue : sum;
-      },
-      0
-    );
-  }, [entries]);
-  const weeklyChange = useMemo(() => computeWeeklyChange(entries), [entries]);
+const GoalStats: React.FC<GoalStatsProps> = ({ goal, weeklySummary }) => {
+  const totalActual = weeklySummary?.thisWeek ?? 0;
+  const weeklyChange = useMemo(() => {
+    const thisWeek = weeklySummary?.thisWeek ?? 0;
+    const lastWeek = weeklySummary?.lastWeek ?? 0;
+    if (lastWeek === 0) {
+      return { thisWeek, lastWeek, changePct: thisWeek > 0 ? 100 : 0, hasChange: thisWeek > 0 };
+    }
+    return {
+      thisWeek,
+      lastWeek,
+      changePct: ((thisWeek - lastWeek) / lastWeek) * 100,
+      hasChange: true,
+    };
+  }, [weeklySummary]);
   const derived = useMemo(() => derivePeriodTargets(goal), [goal]);
 
   const goalTarget = effectiveGoalTarget(goal);

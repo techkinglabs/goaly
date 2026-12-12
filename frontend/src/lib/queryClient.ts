@@ -11,7 +11,10 @@ export const queryKeys = {
   },
   entries: {
     all: ['entries'] as const,
-    list: () => ['entries', 'list'] as const,
+    page: (params: unknown) => ['entries', 'page', params] as const,
+    totals: (weekFrom: string) => ['entries', 'totals', weekFrom] as const,
+    weeklySummary: (goalId: number, weekFrom: string) =>
+      ['entries', 'weekly-summary', goalId, weekFrom] as const,
   },
   chart: {
     all: ['chart'] as const,

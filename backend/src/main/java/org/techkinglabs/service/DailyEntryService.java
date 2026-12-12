@@ -9,12 +9,18 @@ import org.techkinglabs.repository.DailyEntryRepository;
 import org.springframework.stereotype.Service;
 import org.techkinglabs.repository.GoalRepository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.techkinglabs.dto.EntryTotalsResponse;
+
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class DailyEntryService {
@@ -31,14 +37,45 @@ public class DailyEntryService {
         this.targetHistoryService = targetHistoryService;
     }
 
+    private static final Set<String> SORTABLE_FIELDS =
+            Set.of("entryDate", "actualValue", "targetValue", "goalId");
+    private static final int MAX_PAGE_SIZE = 100;
+
+    /**
+     * One page of entries. The client asks only for the page it shows;
+     * filters and sorting happen in the database.
+     */
     @Transactional(readOnly = true)
-    public List<DailyEntry> getEntriesByGoalId(Long goalId) {
-        return dailyEntryRepository.findByGoalIdOrderByEntryDate(goalId);
+    public Page<DailyEntry> getEntriesPage(Long goalId, LocalDate dateFrom, LocalDate dateTo,
+                                           int page, int size, String sortField, boolean ascending) {
+        if (page < 0) {
+            throw new IllegalArgumentException("Page must not be negative");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new IllegalArgumentException("Page size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+        if (!SORTABLE_FIELDS.contains(sortField)) {
+            throw new IllegalArgumentException("Cannot sort entries by " + sortField);
+        }
+        if (dateFrom != null && dateTo != null && dateFrom.isAfter(dateTo)) {
+            throw new IllegalArgumentException("dateFrom must not be after dateTo");
+        }
+        Sort sort = Sort.by(ascending ? Sort.Direction.ASC : Sort.Direction.DESC, sortField)
+                .and(Sort.by(Sort.Direction.DESC, "id"));
+        return dailyEntryRepository.findPage(goalId, dateFrom, dateTo, PageRequest.of(page, size, sort));
     }
 
     @Transactional(readOnly = true)
-    public List<DailyEntry> getAllEntries() {
-        return dailyEntryRepository.findAll();
+    public List<EntryTotalsResponse> getTotalsByGoal(LocalDate weekFrom) {
+        return dailyEntryRepository.findTotalsByGoal(weekFrom, LocalDate.now(clock));
+    }
+
+    @Transactional(readOnly = true)
+    public BigDecimal getSummary(Long goalId, LocalDate from, LocalDate to) {
+        if (from.isAfter(to)) {
+            throw new IllegalArgumentException("from must not be after to");
+        }
+        return dailyEntryRepository.sumActualValue(goalId, from, to);
     }
 
     @Transactional(readOnly = true)
