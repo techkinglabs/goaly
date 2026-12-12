@@ -1,98 +1,134 @@
-# Personal Progress Tracker
+# Goaly — Personal Progress Tracker
 
-A web application for tracking weekly progress against personal goals using a template-and-entry data model.
+A single-user web application for tracking progress against personal goals
+with changing targets: steps per week, minutes of cleaning, hours of sleep.
+Goals have a target history, entries are logged daily, and progress is
+shown per week, month and year.
 
-## Project Structure
+<!-- TODO: add a screenshot at docs/screenshot.png and uncomment the line below.
+![Goaly](docs/screenshot.png)
+-->
 
-* `backend/` — Spring Boot application with JPA and PostgreSQL
-* `frontend/` — React application with TypeScript and Tailwind CSS
+## Features
 
-## Authentication
+- Goals with a mandatory initial target and a full target history — when a
+  target changes, past periods keep the target that was effective then.
+- Multiple daily entries per goal and day (morning walk + evening skating
+  are two entries, summed by the chart).
+- Cumulative progress chart with ideal-path and target lines; the
+  denominator is fixed per period, so the percentage never falls.
+- Server-side pagination, filtering and sorting of entries — the client
+  only ever fetches the page it displays. Goal-list and weekly statistics
+  come from aggregate endpoints, not from loading entry rows.
+- Slovak number formatting, dark/light theme, mobile layout.
+- No authentication by design: one user, meant for a home server or VPN.
 
-This is a single-user **Personal Progress Tracker**. There is no authentication or multi-tenant support. Goals and entries are not partitioned by user.
+## Design decisions
 
-## Getting Started
+- **Target snapshot on entries.** Each entry stores the target effective on
+  its date, so changing a target today does not rewrite yesterday's
+  progress.
+- **Effective target by date.** Target history records carry `validFrom`;
+  the effective target for a date is derived from the history, and period
+  equivalents (per day/week/month/year) are computed from it.
+- **Aggregates in the database.** Totals, weekly sums and chart series are
+  SQL aggregations (including a native `generate_series` chart query), not
+  client-side reductions over all entries.
+- **Local date semantics.** "Today" is the user's local date in a
+  configurable time zone (`APP_TIME_ZONE`, default `Europe/Bratislava`),
+  injected as a `Clock` so date logic is testable.
+- **Validation at the boundary.** A goal without an initial target, a
+  half-specified target, negative targets, malformed JSON and overlong
+  fields are all rejected with 400 instead of being silently dropped or
+  surfacing as 500/409.
 
-### Prerequisites
+## Tech stack
 
-* Docker
-* Docker Compose
+- Backend: Java 25, Spring Boot 4.1.1, Spring Data JPA, PostgreSQL,
+  Flyway migrations, Bean Validation, Actuator (health only)
+- Frontend: React 19, TypeScript, Tailwind CSS 4, TanStack Query, Zod,
+  Recharts
+- Tests: JUnit + Testcontainers (real PostgreSQL) on the backend,
+  Vitest on the frontend
+- Delivery: Docker Compose, GitHub Actions (tests + images to GHCR)
 
-### Configuration
+## Getting started
 
-The application supports two PostgreSQL configurations.
+Prerequisites: Docker with Compose v2.
 
-#### Option A — Internal PostgreSQL
-
-The default configuration starts PostgreSQL as part of the Docker Compose stack.
-
-No external database is required.
+### Option A — internal PostgreSQL
 
 ```bash
 docker compose up --build
 ```
 
-The PostgreSQL database uses a named Docker volume for persistent data.
+PostgreSQL runs as part of the stack with a named volume. Defaults:
+database `goaly_db`, user `goaly_user`, password `goaly_password`,
+port `5432`. Change them in `.env` (see `.env.example`) before exposing
+anything beyond your own machine.
 
-Default configuration:
+### Option B — external PostgreSQL
 
-* Database: `goaly_db`
-* User: `goaly_user`
-* Password: `goaly_password`
-* Port: `5432`
-
-#### Option B — External PostgreSQL
-
-Use this configuration when PostgreSQL is already running outside the Goaly Docker stack.
-
-Configure the database connection in `.env`:
+Configure the connection in `.env`:
 
 ```env
-DB_URL=jdbc:postgresql://localhost:5432/goaly_db
+DB_URL=jdbc:postgresql://host.docker.internal:5432/goaly_db
 DB_USER=your_user
 DB_PASSWORD=your_password
 ```
 
-Then start the application with:
+Then:
 
 ```bash
 docker compose -f docker-compose.external-db.yml up --build
 ```
 
-`.env` is gitignored. See `.env.example` for the available configuration options.
+`.env` is gitignored. See `.env.example` for all options, including
+`APP_TIME_ZONE` and CORS origins.
 
 ### Access
 
-After starting the application:
+- Frontend: `http://localhost:3002`
+- Backend API: `http://localhost:3002/api` (proxied by the frontend; the
+  backend port 8080 is not published to the host)
+- Health: `/actuator/health` inside the backend container, used by the
+  Docker healthcheck; no other Actuator endpoints are exposed
 
-* Frontend: `http://localhost:3002`
-* Backend API: `http://localhost:3002/api` (proxied by the frontend; the backend port 8080 is not published to the host). The backend health endpoint used by the Docker healthcheck is `/actuator/health` inside the container.
+`./run.sh` builds and starts the stack and waits until it is healthy.
 
-When using the internal PostgreSQL configuration, the database is available on:
+## Development
 
-```text
-localhost:5432
+Backend (needs JDK 25 and a reachable PostgreSQL, see `.env.example`):
+
+```bash
+cd backend
+mvn test          # unit + Testcontainers integration tests (needs Docker)
+mvn spring-boot:run
 ```
 
-## Features
+Frontend:
 
-* Goal tracking with configurable targets
-* Historical target tracking
-* Weekly progress entries
-* Interactive progress visualization
-* Percentage-based scaling for comparing different units
-* Persistent PostgreSQL storage
-
-## Architecture
-
-```text
-React / TypeScript
-        │
-        ▼
-   Spring Boot
-        │
-        ▼
-   PostgreSQL
+```bash
+cd frontend
+npm ci
+npm test
+npm run dev
 ```
 
-The application can use either a PostgreSQL container managed by Docker Compose or an existing external PostgreSQL instance.
+## API overview
+
+- `GET /api/goals`, `POST /api/goals` (initial target value and period are
+  required), `PUT /api/goals/{id}`, `DELETE /api/goals/{id}`
+- `POST /api/goals/{id}/target`, `PUT/DELETE /api/goals/{id}/target/{historyId}`
+- `GET /api/entries?page&size&goalId&dateFrom&dateTo&sortField&sortDirection`
+  — one page of entries with `totalElements`/`totalPages`
+- `GET /api/entries/totals?weekFrom=` — all-time and current-week sums per goal
+- `GET /api/entries/summary?goalId&from&to` — sum for one goal and range
+- `POST /api/entries`, `PUT /api/entries/{id}`, `DELETE /api/entries/{id}`
+- `GET /api/chart/data` — cumulative chart series per goal and range
+
+## Authentication
+
+There is none, deliberately. Goaly is a single-user personal tracker;
+goals and entries are not partitioned by user. Run it on a home server or
+behind a VPN, not on the public internet.
