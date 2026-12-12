@@ -16,7 +16,7 @@ interface AppNavProps {
 const AppNav: React.FC<AppNavProps> = ({ activeTab, onTabChange }) => (
   <nav className="nav" aria-label="Main">
     <div className="container-app">
-      <div className="flex space-x-8" role="tablist">
+      <div className="flex space-x-5 overflow-x-auto sm:space-x-8" role="tablist">
         {TABS.map((tab) => (
           <button
             key={tab.id}

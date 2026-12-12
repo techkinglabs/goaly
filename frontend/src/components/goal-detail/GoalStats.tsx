@@ -7,6 +7,7 @@ import {
   effectiveGoalTarget,
 } from '../../utils/goalMath';
 import { startOfWeek, today, parseLocalDate } from '../../utils/date';
+import { formatNumber, formatPercent } from '../../utils/format';
 
 interface GoalStatsProps {
   goal: Goal;
@@ -36,7 +37,7 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, entries }) => {
 
   return (
     <div className="pane-detail mb-6">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <div className="mb-4 flex flex-col gap-1">
         <div className="flex items-center gap-3">
           <span
             className={`inline-block h-3 w-3 rounded-full ${goal.active ? 'bg-green-500' : 'bg-red-500'}`}
@@ -52,23 +53,23 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, entries }) => {
         <div className="stat-tile">
           <p className="text-sm text-[var(--text-muted)]">Progress</p>
           <p className="text-xl font-semibold text-[var(--text-primary)]">
-            {percentage.toFixed(1)}%
+            {formatPercent(percentage)}
           </p>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Calculated from weekly target ({derived.week.toFixed(1)} {goal.unit}/wk)
+            Calculated from weekly target ({formatNumber(derived.week)} {goal.unit}/wk)
           </p>
         </div>
         <div className="stat-tile">
           <p className="text-sm text-[var(--text-muted)]">Delivered Target</p>
           <p className="text-xl font-semibold text-[var(--text-primary)]">
-             {totalActual.toFixed(1)} / {goalTarget} {goal.unit}
+             {formatNumber(totalActual)} / {formatNumber(goalTarget)} {goal.unit}
           </p>
           <p
             className={`mt-1 text-xs ${
               targetHit ? 'text-green-600 dark:text-green-400' : 'text-[var(--text-muted)]'
             }`}
           >
-            {percentage.toFixed(1)}% of target{' '}
+            {formatPercent(percentage)} of target{' '}
             {targetHit ? '— Target reached ✅' : '— Not reached yet'}
           </p>
         </div>
@@ -77,17 +78,17 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, entries }) => {
       <div className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-2">
         <div className="stat-tile mb-0">
           <p className="mb-2 text-sm text-[var(--text-muted)]">Weekly Change</p>
-          <div className="grid grid-cols-1 gap-4 text-center md:grid-cols-3">
+          <div className="grid grid-cols-3 gap-2 text-center sm:gap-4">
             <div>
               <p className="text-xs text-[var(--text-muted)]">This Week</p>
-              <p className="text-lg font-semibold text-[var(--text-primary)]">
-                {weeklyChange.thisWeek.toFixed(1)} {goal.unit}
+              <p className="text-base font-semibold break-words sm:text-lg text-[var(--text-primary)]">
+                {formatNumber(weeklyChange.thisWeek)} {goal.unit}
               </p>
             </div>
             <div>
               <p className="text-xs text-[var(--text-muted)]">Last Week</p>
-              <p className="text-lg font-semibold text-[var(--text-primary)]">
-                {weeklyChange.lastWeek.toFixed(1)} {goal.unit}
+              <p className="text-base font-semibold break-words sm:text-lg text-[var(--text-primary)]">
+                {formatNumber(weeklyChange.lastWeek)} {goal.unit}
               </p>
             </div>
             <div>
@@ -101,14 +102,14 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, entries }) => {
                   }`}
                 >
                   {weeklyChange.changePct >= 0 ? '+' : ''}
-                  {weeklyChange.changePct.toFixed(1)}%
+                  {formatPercent(weeklyChange.changePct)}
                   <span className="text-xs font-normal">
                     {' '}
                     ({weeklyChange.changePct >= 0 ? 'more' : 'less'} than last week)
                   </span>
                 </p>
               ) : (
-                <p className="text-lg font-semibold text-[var(--text-primary)]">—</p>
+                <p className="text-base font-semibold break-words sm:text-lg text-[var(--text-primary)]">—</p>
               )}
             </div>
           </div>
@@ -116,12 +117,12 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, entries }) => {
 
         <div className="stat-tile mb-0">
           <p className="mb-2 text-sm text-[var(--text-muted)]">Derived Targets</p>
-          <div className="grid grid-cols-3 gap-4 text-center">
+          <div className="grid grid-cols-3 gap-2 text-center sm:gap-4">
             {(['week', 'month', 'year'] as const).map((period) => (
               <div key={period}>
                 <p className="text-xs capitalize text-[var(--text-muted)]">Per {period}</p>
-                <p className="text-lg font-semibold text-[var(--text-primary)]">
-                  {derived[period].toFixed(1)} {goal.unit}
+                <p className="text-base font-semibold break-words sm:text-lg text-[var(--text-primary)]">
+                  {formatNumber(derived[period])} {goal.unit}
                 </p>
               </div>
             ))}

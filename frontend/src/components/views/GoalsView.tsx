@@ -79,8 +79,8 @@ const GoalsView: React.FC<GoalsViewProps> = ({
   );
 
   return (
-    <div className="flex h-[calc(100vh-200px)] flex-row space-x-4">
-      <div className="pane w-1/3 overflow-y-auto p-4">
+    <div className="flex flex-col gap-4 lg:h-[calc(100vh-200px)] lg:flex-row">
+      <div className="pane max-h-[45vh] w-full overflow-y-auto p-3 sm:p-4 lg:max-h-none lg:w-1/3">
         <div className="mb-6 flex items-center justify-between gap-2">
           <div className="flex gap-2" role="group" aria-label="Filter goals">
             {GOAL_FILTERS.map((filter) => (
@@ -117,7 +117,7 @@ const GoalsView: React.FC<GoalsViewProps> = ({
         />
       </div>
 
-      <div className="pane-detail w-2/3 overflow-y-auto p-4">
+      <div className="pane-detail w-full p-3 sm:p-4 lg:w-2/3 lg:overflow-y-auto">
         {selectedGoal ? (
           <ErrorBoundary boundaryName="goal-detail">
             <GoalDetail

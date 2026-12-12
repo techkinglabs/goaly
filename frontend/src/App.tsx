@@ -150,7 +150,7 @@ const App: React.FC = () => {
       <AppHeader isDarkMode={isDarkMode} onToggleDarkMode={toggleDarkMode} />
       <AppNav activeTab={activeTab} onTabChange={setActiveTab} />
 
-      <main className="container-app flex-grow py-8">
+      <main className="container-app flex-grow py-4 sm:py-8">
         {loadError ? (
           <ErrorState
             message={`Failed to load data: ${getErrorMessage(loadError)}`}

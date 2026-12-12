@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import type { Goal, GoalPeriod, TargetHistoryEntry } from '../../types';
 import { GOAL_PERIODS, PERIOD_LABELS } from '../../types';
 import { formatDate } from '../../utils/date';
+import { formatNumber } from '../../utils/format';
 import { derivePeriodEquivalents } from '../../utils/goalMath';
 import { targetHistorySchema, validate } from '../../validation/schemas';
 import { useConfirm } from '../ui/ConfirmProvider';
@@ -217,8 +218,8 @@ const GoalTargetHistory: React.FC<GoalTargetHistoryProps> = ({
 
           {addPreview ? (
             <p className="mt-2 text-xs text-[var(--text-muted)]">
-              Equals ≈ {addPreview.day.toFixed(1)}/day, {addPreview.week.toFixed(1)}/week,{' '}
-              {addPreview.month.toFixed(1)}/month, {addPreview.year.toFixed(1)}/year
+              Equals ≈ {formatNumber(addPreview.day)}/day, {formatNumber(addPreview.week)}/week,{' '}
+              {formatNumber(addPreview.month)}/month, {formatNumber(addPreview.year)}/year
             </p>
           ) : null}
 
@@ -353,11 +354,11 @@ const GoalTargetHistory: React.FC<GoalTargetHistoryProps> = ({
                     </td>
                     <td className="whitespace-nowrap text-sm">
                       <div className="font-medium">
-                        {entry.targetValue} {goal.unit}/{PERIOD_LABELS[entry.period ?? 'WEEK']}
+                        {formatNumber(entry.targetValue)} {goal.unit}/{PERIOD_LABELS[entry.period ?? 'WEEK']}
                       </div>
                       <div className="text-xs text-[var(--text-muted)]">
-                        ≈ {equivalents.day.toFixed(1)}/day · {equivalents.week.toFixed(1)}/wk ·{' '}
-                        {equivalents.month.toFixed(1)}/mo · {equivalents.year.toFixed(1)}/yr
+                        ≈ {formatNumber(equivalents.day)}/day · {formatNumber(equivalents.week)}/wk ·{' '}
+                        {formatNumber(equivalents.month)}/mo · {formatNumber(equivalents.year)}/yr
                       </div>
                     </td>
                     <td className="whitespace-nowrap text-sm">

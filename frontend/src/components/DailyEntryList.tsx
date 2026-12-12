@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-react';
 import type { DailyEntry, Goal } from '../types';
 import { formatDate } from '../utils/date';
+import { formatNumber, formatPercent } from '../utils/format';
 import EmptyState from './ui/EmptyState';
 
 interface DailyEntryListProps {
@@ -32,8 +33,8 @@ const EntryRow = React.memo<EntryRowProps>(
       <tr className={isDeleting ? 'opacity-50' : undefined}>
         <td className="whitespace-nowrap">{goalName}</td>
         <td className="whitespace-nowrap">{formatDate(entry.entryDate)}</td>
-        <td className="whitespace-nowrap">{entry.actualValue}</td>
-        <td className="whitespace-nowrap">{entry.targetValue}</td>
+        <td className="whitespace-nowrap">{formatNumber(entry.actualValue)}</td>
+        <td className="whitespace-nowrap">{formatNumber(entry.targetValue)}</td>
         <td className="whitespace-nowrap">
           <div className="flex items-center">
             <div
@@ -48,7 +49,7 @@ const EntryRow = React.memo<EntryRowProps>(
                 style={{ width: `${Math.min(progress, 100)}%` }}
               />
             </div>
-            <span>{progress.toFixed(0)}%</span>
+            <span>{formatPercent(progress, 0)}</span>
           </div>
         </td>
         <td className="whitespace-nowrap text-sm font-medium">

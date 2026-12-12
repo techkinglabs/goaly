@@ -9,7 +9,7 @@ interface AppHeaderProps {
 const AppHeader: React.FC<AppHeaderProps> = ({ isDarkMode, onToggleDarkMode }) => (
   <header className="header">
     <div className="container-app flex items-center justify-between">
-      <h1 className="text-2xl font-bold">Personal Progress Tracker</h1>
+      <h1 className="text-xl font-bold sm:text-2xl">Personal Progress Tracker</h1>
       <button
         type="button"
         onClick={onToggleDarkMode}

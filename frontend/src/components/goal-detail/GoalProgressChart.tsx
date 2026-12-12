@@ -14,6 +14,7 @@ import type { ChartRange, Goal } from '../../types';
 import { CHART_RANGE_LABELS, CHART_RANGES } from '../../types';
 import { useChartData } from '../../hooks/useChartData';
 import { windowScaledTarget } from '../../utils/goalMath';
+import { formatNumber, formatPercent } from '../../utils/format';
 import ChartCard from '../ChartCard';
 import EmptyState from '../ui/EmptyState';
 import RangeDropdown from '../ui/RangeDropdown';
@@ -168,11 +169,7 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
                   tickMargin={10}
                   domain={[0, rawDomainMax]}
                   ticks={rawTicks}
-                  tickFormatter={(value) => {
-                    const rounded = Math.round(value * 100) / 100;
-                    const str = rounded % 1 === 0 ? String(rounded) : rounded.toFixed(1);
-                    return `${str} ${goal.unit}`;
-                  }}
+                  tickFormatter={(value) => `${formatNumber(value)} ${goal.unit}`}
                 />
 
                 {showTargetLine ? (
@@ -196,7 +193,7 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
                     stroke={isDarkMode ? '#9ca3af' : '#94a3b8'}
                     strokeDasharray="4 4"
                     label={{
-                      value: `Target (${roundTick(windowTarget)} ${goal.unit})`,
+                      value: `Target (${formatNumber(roundTick(windowTarget))} ${goal.unit})`,
                       position: 'insideTopRight',
                       fill: isDarkMode ? '#9ca3af' : '#64748b',
                       fontSize: 11,
@@ -228,7 +225,7 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
                     if (name === ' ' || name === 'Ideal path') return [null as unknown as string, null as unknown as string];
                     const payload = (item?.payload ?? {}) as Record<string, number>;
                     const raw = name === 'Cumulative progress' ? payload.cumulativeProgressRaw : payload.dailyProgressRaw;
-                    return [`${value}% (${raw} ${goal.unit})`, name];
+                    return [`${formatPercent(Number(value))} (${formatNumber(raw)} ${goal.unit})`, name];
                   }}
                 />
                 <Legend

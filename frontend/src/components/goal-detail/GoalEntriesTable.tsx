@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import type { DailyEntry, Goal } from '../../types';
 import { derivePeriodEquivalents, effectiveHistoryEntry } from '../../utils/goalMath';
+import { formatNumber } from '../../utils/format';
 import { formatDate, todayISO } from '../../utils/date';
 import { inlineEntrySchema, validate } from '../../validation/schemas';
 import DatePicker from '../DatePicker';
@@ -339,7 +340,7 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
                 <tr key={entry.id} className={deletingEntryId === entry.id ? 'opacity-50' : undefined}>
                   <td className="p-2 align-top text-sm">{formatDate(entry.entryDate)}</td>
                   <td className="p-2 align-top text-sm">
-                    {entry.actualValue} {goal.unit}
+                    {formatNumber(entry.actualValue)} {goal.unit}
                   </td>
                   <td className="p-2 align-top text-sm text-[var(--text-secondary)]">
                     {entry.note || <span className="text-[var(--text-muted)]">—</span>}

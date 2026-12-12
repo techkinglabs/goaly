@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import type { Goal } from '../types';
 import { effectiveGoalTarget, effectiveGoalPeriod, periodLabel } from '../utils/goalMath';
+import { formatNumber, formatPercent } from '../utils/format';
 import EmptyState from './ui/EmptyState';
 import { PencilIcon, TrashIcon } from './ui/icons';
 
@@ -127,9 +128,9 @@ const GoalListItem = React.memo<GoalListItemProps>(
             />
           </div>
           <div className="mt-1 flex justify-between text-xs text-[var(--text-muted)]">
-            <span>{progress.toFixed(0)}%</span>
+            <span>{formatPercent(progress, 0)}</span>
             <span>
-              {effectiveGoalTarget(goal)} {goal.unit}
+              {formatNumber(effectiveGoalTarget(goal))} {goal.unit}
               {effectiveGoalPeriod(goal) ? ` (${periodLabel(effectiveGoalPeriod(goal))})` : ''}
             </span>
           </div>
