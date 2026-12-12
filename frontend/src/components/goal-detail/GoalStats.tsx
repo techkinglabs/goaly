@@ -7,6 +7,7 @@ import {
   effectiveGoalTarget,
 } from '../../utils/goalMath';
 import { formatNumber, formatPercent } from '../../utils/format';
+import GoalStatusDot from '../ui/GoalStatusDot';
 
 interface GoalStatsProps {
   goal: Goal;
@@ -40,11 +41,7 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, weeklySummary }) => {
     <div className="pane-detail mb-6">
       <div className="mb-4 flex flex-col gap-1">
         <div className="flex items-center gap-3">
-          <span
-            className={`inline-block h-3 w-3 rounded-full ${goal.active ? 'bg-green-500' : 'bg-red-500'}`}
-            title={goal.active ? 'Active' : 'Inactive'}
-            aria-label={goal.active ? 'Active' : 'Inactive'}
-          />
+          <GoalStatusDot active={goal.active} />
           <h2 className="text-2xl font-bold text-[var(--text-primary)]">{goal.name}</h2>
         </div>
         <p className="mt-1 text-[var(--text-secondary)]">{goal.description || 'No description'}</p>

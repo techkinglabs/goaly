@@ -407,6 +407,7 @@ body {
 
 .badge-success { background-color: var(--success-bg); color: var(--success-text); }
 .badge-danger  { background-color: var(--danger-bg);  color: var(--danger-text); }
+.badge-neutral { background-color: var(--surface-sunken); color: var(--text-secondary); }
 .badge-warning { background-color: var(--warning-bg); color: var(--warning-text); }
 .badge-info    { background-color: var(--info-bg);    color: var(--info-text); }
 .badge-accent  { background-color: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-soft-border); }

@@ -2,6 +2,7 @@ import React, { useCallback } from 'react';
 import type { Goal } from '../types';
 import { effectiveGoalTarget, effectiveGoalPeriod, periodLabel } from '../utils/goalMath';
 import { formatNumber, formatPercent } from '../utils/format';
+import GoalStatusDot from './ui/GoalStatusDot';
 import EmptyState from './ui/EmptyState';
 import { PencilIcon, TrashIcon } from './ui/icons';
 
@@ -82,7 +83,10 @@ const GoalListItem = React.memo<GoalListItemProps>(
         } ${isDeleting ? 'pointer-events-none opacity-50' : ''}`}
       >
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-md truncate font-medium text-[var(--text-primary)]">{goal.name}</h3>
+          <h3 className="text-md flex min-w-0 items-center gap-2 font-medium text-[var(--text-primary)]">
+            <GoalStatusDot active={goal.active} />
+            <span className="truncate">{goal.name}</span>
+          </h3>
           <div className="flex items-center gap-1">
             {onEdit ? (
               <button
@@ -107,7 +111,7 @@ const GoalListItem = React.memo<GoalListItemProps>(
                 <TrashIcon />
               </button>
             ) : null}
-            <span className={`badge ${goal.active ? 'badge-success' : 'badge-danger'}`}>
+            <span className={`badge ${goal.active ? 'badge-success' : 'badge-neutral'}`}>
               {goal.active ? 'Active' : 'Inactive'}
             </span>
           </div>
