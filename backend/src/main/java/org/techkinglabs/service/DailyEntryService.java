@@ -93,17 +93,8 @@ public class DailyEntryService {
         }
         checkIfGoalExists(existing.getGoalId());
 
-        // If the date is being moved, ensure no other entry already occupies it.
-        if (!updates.getEntryDate().equals(existing.getEntryDate())) {
-            dailyEntryRepository.findByGoalIdAndEntryDate(existing.getGoalId(), updates.getEntryDate())
-                    .filter(other -> !other.getId().equals(id))
-                    .ifPresent(other -> {
-                        throw new IllegalArgumentException(
-                                "An entry already exists for goal " + existing.getGoalId()
-                                        + " on " + updates.getEntryDate());
-                    });
-        }
-
+        // Multiple entries per goal and day are allowed (the chart sums
+        // them), so moving an entry onto an occupied date is fine.
         existing.setEntryDate(updates.getEntryDate());
         existing.setActualValue(updates.getActualValue());
         existing.setNote(updates.getNote());

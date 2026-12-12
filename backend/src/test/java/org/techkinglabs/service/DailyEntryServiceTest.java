@@ -122,34 +122,32 @@ class DailyEntryServiceTest {
     }
 
     @Test
-    void testUpdateDailyEntryRejectsDateCollisionWithDifferentEntry() {
-        // Moving an entry's date to one already occupied by another entry for the
-        // same goal must be rejected (would otherwise create duplicates).
+    void testUpdateDailyEntryAllowsMoveOntoOccupiedDate() {
+        // Multiple entries per goal and day are allowed (the chart sums
+        // them), so moving an entry onto a date that already has an entry
+        // for the same goal must succeed.
         DailyEntry moving = new DailyEntry();
         moving.setId(10L);
         moving.setGoalId(1L);
-        moving.setEntryDate(LocalDate.of(2026, 1, 5));
+        moving.setEntryDate(LocalDate.of(2025, 12, 31));
         moving.setActualValue(new BigDecimal("3"));
-
-        DailyEntry occupant = new DailyEntry();
-        occupant.setId(11L);
-        occupant.setGoalId(1L);
-        occupant.setEntryDate(LocalDate.of(2026, 1, 2));
 
         DailyEntry updates = new DailyEntry();
         updates.setId(10L);
         updates.setGoalId(1L);
-        updates.setEntryDate(LocalDate.of(2026, 1, 2));
+        updates.setEntryDate(LocalDate.of(2026, 1, 1));
         updates.setActualValue(new BigDecimal("3"));
 
         when(dailyEntryRepository.findById(10L)).thenReturn(Optional.of(moving));
-        when(goalRepository.findById(updates.getGoalId())).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
-        when(dailyEntryRepository.findByGoalIdAndEntryDate(1L, LocalDate.of(2026, 1, 2)))
-                .thenReturn(Optional.of(occupant));
+        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
+        when(targetHistoryService.getEffectiveTarget(1L, LocalDate.of(2026, 1, 1)))
+                .thenReturn(new BigDecimal("9"));
+        when(dailyEntryRepository.save(moving)).thenReturn(moving);
 
-        assertThrows(IllegalArgumentException.class,
-                () -> dailyEntryService.updateDailyEntry(updates.getId(), updates));
-        verify(dailyEntryRepository, never()).save(any());
+        DailyEntry result = dailyEntryService.updateDailyEntry(updates.getId(), updates);
+
+        assertEquals(LocalDate.of(2026, 1, 1), result.getEntryDate());
+        verify(dailyEntryRepository).save(moving);
     }
 
     @Test
