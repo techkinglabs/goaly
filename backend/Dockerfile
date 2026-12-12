@@ -10,6 +10,12 @@ RUN mvn -B -q clean package -Dmaven.test.skip=true
 
 FROM eclipse-temurin:25-jre
 
+# curl is not in the temurin JRE image; the compose healthcheck needs it to
+# call /actuator/health from inside the container.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 ARG SPRING_PROFILES_ACTIVE=prod

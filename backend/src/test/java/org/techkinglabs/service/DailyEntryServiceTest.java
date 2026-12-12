@@ -169,4 +169,34 @@ class DailyEntryServiceTest {
         assertThrows(IllegalArgumentException.class,
                 () -> dailyEntryService.updateDailyEntry(updates.getId(), updates));
     }
+
+    @Test
+    void testCreateDailyEntryAcceptsLocalTodayShortlyAfterMidnight() {
+        // 23:30 UTC on 1 January is already 2 January in Bratislava. With a
+        // UTC clock the entry below would be rejected as being in the future.
+        Clock bratislavaClock = Clock.fixed(
+                Instant.parse("2026-01-01T23:30:00Z"), ZoneId.of("Europe/Bratislava"));
+        DailyEntryService service = new DailyEntryService(
+                dailyEntryRepository, goalRepository, bratislavaClock, targetHistoryService);
+
+        DailyEntry entry = new DailyEntry();
+        entry.setGoalId(1L);
+        entry.setEntryDate(LocalDate.of(2026, 1, 2));
+        entry.setActualValue(new BigDecimal("5"));
+
+        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
+        when(targetHistoryService.getEffectiveTarget(1L, entry.getEntryDate())).thenReturn(new BigDecimal("9"));
+        when(dailyEntryRepository.save(entry)).thenReturn(entry);
+
+        DailyEntry result = service.createDailyEntry(entry);
+
+        assertEquals(LocalDate.of(2026, 1, 2), result.getEntryDate());
+
+        DailyEntry future = new DailyEntry();
+        future.setGoalId(1L);
+        future.setEntryDate(LocalDate.of(2026, 1, 3));
+        future.setActualValue(new BigDecimal("5"));
+
+        assertThrows(IllegalArgumentException.class, () -> service.createDailyEntry(future));
+    }
 }

@@ -66,7 +66,7 @@ docker compose -f docker-compose.external-db.yml up --build
 After starting the application:
 
 * Frontend: `http://localhost:3002`
-* Backend API: `http://localhost:8080`
+* Backend API: `http://localhost:3002/api` (proxied by the frontend; the backend port 8080 is not published to the host). The backend health endpoint used by the Docker healthcheck is `/actuator/health` inside the container.
 
 When using the internal PostgreSQL configuration, the database is available on:
 

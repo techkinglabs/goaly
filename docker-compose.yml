@@ -34,6 +34,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-goaly_db}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-goaly_user}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-goaly_password}
+      APP_TIME_ZONE: ${APP_TIME_ZONE:-Europe/Bratislava}
       # Backend uses ~750 MB heap + ~250 MB metaspace/native → fits in 1 GB.
       JVM_OPTS: "-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError"
     # Hard cap so the JVM can never escape its budget.
@@ -46,7 +47,7 @@ services:
     networks:
       - app-network
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health || exit 1"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
       interval: 30s
       timeout: 5s
       retries: 3
