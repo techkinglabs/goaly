@@ -59,28 +59,22 @@ public class ChartDataService {
                             return list;
                         })));
 
-        // Determine the overall date range
         if (from == null) {
-            List<LocalDate> earliestDates = new ArrayList<>();
-            for (Goal g : goals) {
-                LocalDate earliest = dailyEntryRepository.findMinEntryDateByGoalId(g.getId());
-                if (earliest != null) {
-                    earliestDates.add(earliest);
-                }
-            }
-            if (earliestDates.isEmpty()) {
+            from = dailyEntryRepository.findMinEntryDate();
+            if (from == null) {
                 return List.of();
             }
-            from = earliestDates.stream().min(LocalDate::compareTo).orElse(null);
         }
 
-        // Fetch chart data for each goal using the SQL query
+        // One query for the whole goal x day grid, grouped back per goal.
+        Map<Long, Goal> goalsById = goals.stream()
+                .collect(Collectors.toMap(Goal::getId, g -> g));
         Map<Goal, List<DailyEntryChartView>> viewsByGoal = new HashMap<>();
-        for (Goal g : goals) {
-            List<DailyEntryChartView> views = dailyEntryRepository
-                    .findChartDataByGoalIdAndDateBetween(g.getId(), from, to);
-            if (!views.isEmpty()) {
-                viewsByGoal.put(g, views);
+        for (var row : dailyEntryRepository.findChartDataForAllGoals(from, to)) {
+            Goal goal = goalsById.get(row.goalId());
+            if (goal != null) {
+                viewsByGoal.computeIfAbsent(goal, g -> new ArrayList<>())
+                        .add(new DailyEntryChartView(row.entryDate(), row.actualValue()));
             }
         }
 

@@ -7,6 +7,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.techkinglabs.dto.ChartDataPoint;
 import org.techkinglabs.dto.DailyEntryChartView;
+import org.techkinglabs.dto.GoalChartView;
 import org.techkinglabs.entity.Goal;
 import org.techkinglabs.entity.TargetHistory;
 import org.techkinglabs.model.Period;
@@ -46,6 +47,18 @@ class ChartDataServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+    }
+
+    /** Converts per-goal views to all-goals grid rows for mocking. */
+    private List<GoalChartView> goalViews(long goalId, List<DailyEntryChartView> views) {
+        return views.stream()
+                .map(v -> new GoalChartView(goalId, v.entryDate(), v.actualValue()))
+                .toList();
+    }
+
+    @SafeVarargs
+    private List<GoalChartView> merge(List<GoalChartView>... lists) {
+        return java.util.Arrays.stream(lists).flatMap(List::stream).toList();
     }
 
     private DailyEntryChartView view(LocalDate date, double actual) {
@@ -310,8 +323,8 @@ class ChartDataServiceTest {
         for (LocalDate d = from; !d.isAfter(yearEnd); d = d.plusDays(1)) {
             views.add(view(d, 0.0));
         }
-        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(1L, from, yearEnd))
-                .thenReturn(views);
+        when(dailyEntryRepository.findChartDataForAllGoals(from, yearEnd))
+                .thenReturn(goalViews(1L, views));
         when(goalRepository.findAll()).thenReturn(List.of(goal(1L)));
         when(targetHistoryRepository.findByGoalIdInOrderByGoalIdAscValidFromAsc(List.of(1L)))
                 .thenReturn(List.of(history(1L, LocalDate.of(2025, 12, 29), BigDecimal.valueOf(70), Period.WEEK)));
@@ -352,12 +365,9 @@ class ChartDataServiceTest {
         views2.add(view(goal2From.plusDays(2), 0));          // Mar 10
 
         when(goalRepository.findAll()).thenReturn(List.of(goal(1L), goal(2L)));
-        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(1L, goal1From, anchor))
-                .thenReturn(views1);
-        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(2L, goal1From, anchor))
-                .thenReturn(views2);
-        when(dailyEntryRepository.findMinEntryDateByGoalId(1L)).thenReturn(goal1From);
-        when(dailyEntryRepository.findMinEntryDateByGoalId(2L)).thenReturn(goal2From);
+        when(dailyEntryRepository.findChartDataForAllGoals(goal1From, anchor))
+                .thenReturn(merge(goalViews(1L, views1), goalViews(2L, views2)));
+        when(dailyEntryRepository.findMinEntryDate()).thenReturn(goal1From);
         when(targetHistoryRepository.findByGoalIdInOrderByGoalIdAscValidFromAsc(List.of(1L, 2L)))
                 .thenReturn(List.of(
                         history(1L, LocalDate.of(2026, 1, 1), BigDecimal.valueOf(10), Period.WEEK),
@@ -396,12 +406,9 @@ class ChartDataServiceTest {
         );
 
         when(goalRepository.findAll()).thenReturn(List.of(goal1, goal2));
-        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(1L, from, anchor))
-                .thenReturn(views1);
-        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(2L, from, anchor))
-                .thenReturn(views2);
-        when(dailyEntryRepository.findMinEntryDateByGoalId(1L)).thenReturn(from);
-        when(dailyEntryRepository.findMinEntryDateByGoalId(2L)).thenReturn(from);
+        when(dailyEntryRepository.findChartDataForAllGoals(from, anchor))
+                .thenReturn(merge(goalViews(1L, views1), goalViews(2L, views2)));
+        when(dailyEntryRepository.findMinEntryDate()).thenReturn(from);
         when(targetHistoryRepository.findByGoalIdInOrderByGoalIdAscValidFromAsc(List.of(1L, 2L)))
                 .thenReturn(List.of(
                         history(1L, LocalDate.of(2026, 2, 22), BigDecimal.valueOf(10), Period.WEEK),
@@ -434,12 +441,9 @@ class ChartDataServiceTest {
         );
 
         when(goalRepository.findAll()).thenReturn(List.of(goal1, goal2));
-        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(1L, from, anchor))
-                .thenReturn(views1);
-        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(2L, from, anchor))
-                .thenReturn(views2);
-        when(dailyEntryRepository.findMinEntryDateByGoalId(1L)).thenReturn(from);
-        when(dailyEntryRepository.findMinEntryDateByGoalId(2L)).thenReturn(from);
+        when(dailyEntryRepository.findChartDataForAllGoals(from, anchor))
+                .thenReturn(merge(goalViews(1L, views1), goalViews(2L, views2)));
+        when(dailyEntryRepository.findMinEntryDate()).thenReturn(from);
         when(targetHistoryRepository.findByGoalIdInOrderByGoalIdAscValidFromAsc(List.of(1L, 2L)))
                 .thenReturn(List.of(
                         history(1L, LocalDate.of(2026, 2, 22), BigDecimal.valueOf(10), Period.WEEK),
@@ -748,8 +752,8 @@ class ChartDataServiceTest {
             views.add(view(from.plusDays(d), 0.0));
         }
         when(goalRepository.findAll()).thenReturn(List.of(goal(1L)));
-        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(1L, from, today))
-                .thenReturn(views);
+        when(dailyEntryRepository.findChartDataForAllGoals(from, today))
+                .thenReturn(goalViews(1L, views));
         when(targetHistoryRepository.findByGoalIdInOrderByGoalIdAscValidFromAsc(List.of(1L)))
                 .thenReturn(List.of());
 
@@ -766,9 +770,9 @@ class ChartDataServiceTest {
         mockClock(today);
         LocalDate earliest = LocalDate.of(2026, 3, 1);
         when(goalRepository.findAll()).thenReturn(List.of(goal(1L)));
-        when(dailyEntryRepository.findMinEntryDateByGoalId(1L)).thenReturn(earliest);
-        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(1L, earliest, today))
-                .thenReturn(List.of(view(earliest, 5)));
+        when(dailyEntryRepository.findMinEntryDate()).thenReturn(earliest);
+        when(dailyEntryRepository.findChartDataForAllGoals(earliest, today))
+                .thenReturn(goalViews(1L, List.of(view(earliest, 5))));
         when(targetHistoryRepository.findByGoalIdInOrderByGoalIdAscValidFromAsc(List.of(1L)))
                 .thenReturn(List.of());
 

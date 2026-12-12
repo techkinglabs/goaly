@@ -2,6 +2,7 @@ package org.techkinglabs.repository;
 
 import org.techkinglabs.dto.DailyEntryChartView;
 import org.techkinglabs.dto.EntryTotalsResponse;
+import org.techkinglabs.dto.GoalChartView;
 import org.techkinglabs.entity.DailyEntry;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -69,4 +70,29 @@ public interface DailyEntryRepository extends JpaRepository<DailyEntry, Long>, J
             @Param("goalId") Long goalId,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
+
+    /**
+     * Chart grid for all goals in one query: every goal crossed with every
+     * day in range, left-joined to that day's entries. Replaces one query
+     * per goal; the row count is goals x days either way.
+     */
+    @SuppressWarnings("JpaDataSourceORMInspection")
+    @Query(value = """
+            SELECT g.id AS goalId,
+                   gs::date AS entryDate,
+                   COALESCE(SUM(de.actual_value), CAST(0 AS NUMERIC)) AS actualValue
+            FROM goals g
+            CROSS JOIN generate_series(CAST(:from AS date), CAST(:to AS date), '1 day'::interval) gs
+            LEFT JOIN daily_entries de
+                   ON de.goal_id = g.id
+                   AND de.entry_date = gs::date
+            GROUP BY g.id, gs
+            ORDER BY gs, g.id
+            """, nativeQuery = true)
+    List<GoalChartView> findChartDataForAllGoals(
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
+    @Query("SELECT MIN(d.entryDate) FROM DailyEntry d")
+    LocalDate findMinEntryDate();
 }
