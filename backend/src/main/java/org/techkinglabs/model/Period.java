@@ -24,7 +24,7 @@ public enum Period {
 
     @JsonCreator
     public static Period fromValue(String raw) {
-        if (raw == null) return WEEK;
+        if (raw == null) return null;
         return switch (raw.toUpperCase()) {
             case "DAY", "DAILY", "D" -> DAY;
             case "WEEK" -> WEEK;

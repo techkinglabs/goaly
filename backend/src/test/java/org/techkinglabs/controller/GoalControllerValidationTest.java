@@ -94,4 +94,25 @@ class GoalControllerValidationTest {
             assertThat(result.getResponse().getStatus()).isEqualTo(400);
         }
     }
+
+    @Test
+    void invalidEnumAndOverlongNameShouldReturn400() throws Exception {
+        GoalController controller = new GoalController(mock(GoalService.class), mock(TargetHistoryService.class));
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .setMessageConverters(new org.springframework.http.converter.json.JacksonJsonHttpMessageConverter())
+                .build();
+
+        String invalidEnum = "{\"name\":\"Run\",\"unit\":\"km\",\"initialTargetValue\":5,\"initialPeriod\":\"FORTNIGHT\"}";
+        String overlongName = "{\"name\":\"" + "x".repeat(256) + "\",\"unit\":\"km\",\"initialTargetValue\":5,\"initialPeriod\":\"WEEK\"}";
+        String malformed = "{not json";
+
+        for (String json : new String[]{invalidEnum, overlongName, malformed}) {
+            MvcResult result = mockMvc.perform(post("/api/goals")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json))
+                    .andReturn();
+            assertThat(result.getResponse().getStatus()).as(json).isEqualTo(400);
+        }
+    }
 }

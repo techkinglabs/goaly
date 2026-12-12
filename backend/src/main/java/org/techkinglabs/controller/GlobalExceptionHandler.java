@@ -7,7 +7,9 @@ import org.springframework.validation.FieldError;
 import org.techkinglabs.exception.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.server.ResponseStatusException;
@@ -68,6 +70,15 @@ public class GlobalExceptionHandler {
         log.info("No resource found: {} {}", ex.getHttpMethod(), ex.getResourcePath());
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Map.of("error", "Not Found", "message", "No such resource"));
+    }
+
+    // Malformed JSON, an unknown enum value or a wrong-typed field is the
+    // client's mistake, not a server error.
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<Map<String, Object>> handleUnreadableRequest(Exception ex) {
+        log.info("Unreadable request: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("error", "Bad Request", "message", "Request body or parameters are malformed"));
     }
 
     @ExceptionHandler(Exception.class)

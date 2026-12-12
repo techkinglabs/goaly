@@ -1,6 +1,7 @@
 package org.techkinglabs.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.techkinglabs.model.Period;
@@ -12,10 +13,10 @@ import java.math.BigDecimal;
  * be rejected instead of silently dropped.
  */
 public record GoalCreateRequest(
-    @NotBlank(message = "Name is required") String name,
-    @NotBlank(message = "Unit is required") String unit,
+    @NotBlank(message = "Name is required") @Size(max = 255, message = "Name is too long") String name,
+    @NotBlank(message = "Unit is required") @Size(max = 255, message = "Unit is too long") String unit,
     Boolean active,
-    String description,
+    @Size(max = 255, message = "Description is too long") String description,
     @NotNull(message = "Initial target value is required")
     @Positive(message = "Initial target value must be positive") BigDecimal initialTargetValue,
     @NotNull(message = "Initial target period is required") Period initialPeriod
