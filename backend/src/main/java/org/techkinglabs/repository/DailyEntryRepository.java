@@ -10,10 +10,13 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface DailyEntryRepository extends JpaRepository<DailyEntry, Long> {
     List<DailyEntry> findByGoalIdOrderByEntryDate(Long goalId);
+
+    Optional<DailyEntry> findByGoalIdAndEntryDate(Long goalId, LocalDate entryDate);
 
     @Modifying
     @Query("delete from DailyEntry d where d.goalId = :goalId")

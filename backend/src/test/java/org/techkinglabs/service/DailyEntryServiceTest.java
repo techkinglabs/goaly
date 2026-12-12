@@ -82,40 +82,91 @@ class DailyEntryServiceTest {
 
     @Test
     void testUpdateDailyEntryAllowsSameDateForDifferentEntry() {
-        DailyEntry existing = new DailyEntry();
-        existing.setId(1L);
-        existing.setGoalId(1L);
-        existing.setEntryDate(LocalDate.of(2026, 1, 1));
-
+        // Two entries share the same (goal, date) but have different ids. Asking
+        // service to "update" id 2 must return 404 because id 2 doesn't exist —
+        // we now load by id, so we never silently overwrite an unrelated row.
         DailyEntry moved = new DailyEntry();
         moved.setId(2L);
         moved.setGoalId(1L);
         moved.setEntryDate(LocalDate.of(2026, 1, 1));
 
-        when(goalRepository.findById(moved.getGoalId())).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
-        when(targetHistoryService.getEffectiveTarget(moved.getGoalId(), moved.getEntryDate())).thenReturn(new BigDecimal("9"));
-        when(dailyEntryRepository.save(moved)).thenReturn(moved);
+        when(dailyEntryRepository.findById(2L)).thenReturn(Optional.empty());
 
-        DailyEntry result = dailyEntryService.updateDailyEntry(moved.getId(), moved);
-
-        assertEquals(new BigDecimal("9"), result.getTargetValue());
-        verify(dailyEntryRepository).save(moved);
+        assertThrows(org.techkinglabs.exception.ResourceNotFoundException.class,
+                () -> dailyEntryService.updateDailyEntry(moved.getId(), moved));
     }
 
     @Test
     void testUpdateDailyEntryAllowsSameDateForSameId() {
-        DailyEntry entry = new DailyEntry();
-        entry.setId(5L);
-        entry.setGoalId(1L);
-        entry.setEntryDate(LocalDate.of(2026, 1, 1));
+        DailyEntry existing = new DailyEntry();
+        existing.setId(5L);
+        existing.setGoalId(1L);
+        existing.setEntryDate(LocalDate.of(2026, 1, 1));
 
-        when(goalRepository.findById(entry.getGoalId())).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
-        when(targetHistoryService.getEffectiveTarget(entry.getGoalId(), entry.getEntryDate())).thenReturn(new BigDecimal("9"));
-        when(dailyEntryRepository.save(entry)).thenReturn(entry);
+        DailyEntry updates = new DailyEntry();
+        updates.setId(5L);
+        updates.setGoalId(1L);
+        updates.setEntryDate(LocalDate.of(2026, 1, 1));
+        updates.setActualValue(new BigDecimal("7"));
 
-        DailyEntry result = dailyEntryService.updateDailyEntry(entry.getId(), entry);
+        when(dailyEntryRepository.findById(5L)).thenReturn(Optional.of(existing));
+        when(goalRepository.findById(updates.getGoalId())).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
+        when(targetHistoryService.getEffectiveTarget(updates.getGoalId(), updates.getEntryDate())).thenReturn(new BigDecimal("9"));
+        when(dailyEntryRepository.save(existing)).thenReturn(existing);
+
+        DailyEntry result = dailyEntryService.updateDailyEntry(updates.getId(), updates);
 
         assertEquals(new BigDecimal("9"), result.getTargetValue());
-        verify(dailyEntryRepository).save(entry);
+        assertEquals(new BigDecimal("7"), result.getActualValue());
+        verify(dailyEntryRepository).save(existing);
+    }
+
+    @Test
+    void testUpdateDailyEntryRejectsDateCollisionWithDifferentEntry() {
+        // Moving an entry's date to one already occupied by another entry for the
+        // same goal must be rejected (would otherwise create duplicates).
+        DailyEntry moving = new DailyEntry();
+        moving.setId(10L);
+        moving.setGoalId(1L);
+        moving.setEntryDate(LocalDate.of(2026, 1, 5));
+        moving.setActualValue(new BigDecimal("3"));
+
+        DailyEntry occupant = new DailyEntry();
+        occupant.setId(11L);
+        occupant.setGoalId(1L);
+        occupant.setEntryDate(LocalDate.of(2026, 1, 2));
+
+        DailyEntry updates = new DailyEntry();
+        updates.setId(10L);
+        updates.setGoalId(1L);
+        updates.setEntryDate(LocalDate.of(2026, 1, 2));
+        updates.setActualValue(new BigDecimal("3"));
+
+        when(dailyEntryRepository.findById(10L)).thenReturn(Optional.of(moving));
+        when(goalRepository.findById(updates.getGoalId())).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
+        when(dailyEntryRepository.findByGoalIdAndEntryDate(1L, LocalDate.of(2026, 1, 2)))
+                .thenReturn(Optional.of(occupant));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> dailyEntryService.updateDailyEntry(updates.getId(), updates));
+        verify(dailyEntryRepository, never()).save(any());
+    }
+
+    @Test
+    void testUpdateDailyEntryRejectsGoalChange() {
+        DailyEntry existing = new DailyEntry();
+        existing.setId(7L);
+        existing.setGoalId(1L);
+        existing.setEntryDate(LocalDate.of(2026, 1, 1));
+
+        DailyEntry updates = new DailyEntry();
+        updates.setId(7L);
+        updates.setGoalId(2L);  // attempt to relocate
+        updates.setEntryDate(LocalDate.of(2026, 1, 1));
+
+        when(dailyEntryRepository.findById(7L)).thenReturn(Optional.of(existing));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> dailyEntryService.updateDailyEntry(updates.getId(), updates));
     }
 }

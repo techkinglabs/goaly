@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -75,16 +76,40 @@ public class DailyEntryService {
     public void deleteDailyEntriesByGoalId(Long id) {
         dailyEntryRepository.deleteByGoalId(id);
     }
-    
+
     @Transactional
-    public DailyEntry updateDailyEntry(Long id, DailyEntry entry) {
-        if (entry.getEntryDate().isAfter(LocalDate.now(clock))) {
+    public DailyEntry updateDailyEntry(Long id, DailyEntry updates) {
+        DailyEntry existing = dailyEntryRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Daily entry not found with id: " + id));
+
+        LocalDate today = LocalDate.now(clock);
+        if (updates.getEntryDate().isAfter(today)) {
             throw new IllegalArgumentException("Entry date must not be in the future");
         }
-        checkIfGoalExists(entry.getGoalId());
-        BigDecimal effectiveTarget = targetHistoryService.getEffectiveTarget(entry.getGoalId(), entry.getEntryDate());
-        entry.setTargetValue(effectiveTarget);
 
-        return dailyEntryRepository.save(entry);
+        // Entries belong to a specific goal — refuse to relocate.
+        if (!Objects.equals(updates.getGoalId(), existing.getGoalId())) {
+            throw new IllegalArgumentException("Cannot change goal of an existing entry");
+        }
+        checkIfGoalExists(existing.getGoalId());
+
+        // If the date is being moved, ensure no other entry already occupies it.
+        if (!updates.getEntryDate().equals(existing.getEntryDate())) {
+            dailyEntryRepository.findByGoalIdAndEntryDate(existing.getGoalId(), updates.getEntryDate())
+                    .filter(other -> !other.getId().equals(id))
+                    .ifPresent(other -> {
+                        throw new IllegalArgumentException(
+                                "An entry already exists for goal " + existing.getGoalId()
+                                        + " on " + updates.getEntryDate());
+                    });
+        }
+
+        existing.setEntryDate(updates.getEntryDate());
+        existing.setActualValue(updates.getActualValue());
+        existing.setNote(updates.getNote());
+        existing.setTargetValue(
+                targetHistoryService.getEffectiveTarget(existing.getGoalId(), updates.getEntryDate()));
+
+        return dailyEntryRepository.save(existing);
     }
 }
