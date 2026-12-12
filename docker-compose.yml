@@ -4,15 +4,18 @@
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-goaly_db}
       POSTGRES_USER: ${POSTGRES_USER:-goaly_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-goaly_password}
+    restart: unless-stopped
     mem_limit: 1g
     memswap_limit: 1g
+    # Localhost only: the backend reaches Postgres over the internal
+    # network, the published port is just for local debugging tools.
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     networks:
@@ -37,6 +40,7 @@ services:
       APP_TIME_ZONE: ${APP_TIME_ZONE:-Europe/Bratislava}
       # Backend uses ~750 MB heap + ~250 MB metaspace/native → fits in 1 GB.
       JVM_OPTS: "-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError"
+    restart: unless-stopped
     # Hard cap so the JVM can never escape its budget.
     mem_limit: 1g
     memswap_limit: 1g
@@ -57,13 +61,15 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+    restart: unless-stopped
     mem_limit: 64m
     memswap_limit: 64m
     cpus: 0.5
     ports:
       - "3002:3002"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
       - app-network
 

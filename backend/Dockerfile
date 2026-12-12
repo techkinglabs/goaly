@@ -28,4 +28,8 @@ ENV JVM_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError"
 
 COPY --from=build /app/target/*.jar app.jar
 
+# Run unprivileged; the app only needs to read its jar and bind 8080.
+RUN useradd --system --no-create-home app && chown app /app/app.jar
+USER app
+
 ENTRYPOINT ["sh", "-c", "exec java $JVM_OPTS -jar app.jar"]

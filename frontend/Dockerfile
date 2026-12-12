@@ -8,7 +8,9 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM nginx:stable-alpine
+# Unprivileged variant: nginx master and workers run as a non-root user.
+# Port 3002 is above 1024, so no root is needed to bind it.
+FROM nginxinc/nginx-unprivileged:stable-alpine
 
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
