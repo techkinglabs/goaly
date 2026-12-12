@@ -89,7 +89,7 @@ const GoalForm: React.FC<GoalFormProps> = ({
   const handleSubmit = useCallback(
     async (event: React.FormEvent) => {
       event.preventDefault();
-      const result = validate(goalFormSchema, values);
+      const result = validate(goalFormSchema(mode), values);
 
       if (!result.success) {
         setErrors(result.fieldErrors);
@@ -202,7 +202,7 @@ const GoalForm: React.FC<GoalFormProps> = ({
         <>
           <div className="mb-4">
             <label className="form-label" htmlFor="goal-target-value">
-              Target Value
+              Target Value *
             </label>
             <input
               id="goal-target-value"
@@ -221,7 +221,7 @@ const GoalForm: React.FC<GoalFormProps> = ({
 
           <div className="mb-4">
             <label className="form-label" htmlFor="goal-period">
-              Period
+              Period *
             </label>
             <select
               id="goal-period"

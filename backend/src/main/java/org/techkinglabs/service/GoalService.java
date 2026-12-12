@@ -43,15 +43,15 @@ public class GoalService {
     @Transactional
     public Goal createGoal(Goal goal, BigDecimal initialTargetValue, Period initialPeriod) {
         Goal saved = goalRepository.save(goal);
-        if (initialTargetValue != null && initialPeriod != null) {
-            targetHistoryService.addTargetHistory(
-                    saved.getId(),
-                    startOfCurrentPeriod(initialPeriod, LocalDate.now(clock)),
-                    null,
-                    initialTargetValue,
-                    initialPeriod
-            );
-        }
+        // Initial target is mandatory (validated on the request), so the
+        // goal always starts with a target history entry.
+        targetHistoryService.addTargetHistory(
+                saved.getId(),
+                startOfCurrentPeriod(initialPeriod, LocalDate.now(clock)),
+                null,
+                initialTargetValue,
+                initialPeriod
+        );
         return saved;
     }
 

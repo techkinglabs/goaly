@@ -1,6 +1,7 @@
 package org.techkinglabs.controller;
 
 import jakarta.validation.Valid;
+import org.techkinglabs.dto.GoalCreateRequest;
 import org.techkinglabs.dto.GoalRequest;
 import org.techkinglabs.dto.GoalResponse;
 import org.techkinglabs.dto.TargetHistoryRequest;
@@ -47,7 +48,7 @@ public class GoalController {
     }
 
     @PostMapping
-    public ResponseEntity<GoalResponse> createGoal(@RequestBody @Valid GoalRequest goalRequest) {
+    public ResponseEntity<GoalResponse> createGoal(@RequestBody @Valid GoalCreateRequest goalRequest) {
         Goal goal = GoalMapper.toEntity(goalRequest);
         Goal createdGoal = goalService.createGoal(goal, goalRequest.initialTargetValue(), goalRequest.initialPeriod());
         return ResponseEntity.status(201).body(GoalMapper.toResponse(createdGoal, targetHistoryService.getTargetHistory(createdGoal.getId())));

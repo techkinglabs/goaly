@@ -87,7 +87,8 @@ export interface GoalFormValues {
   period: GoalPeriod;
 }
 
-export const goalFormSchema = z
+export function goalFormSchema(mode: 'create' | 'edit') {
+  return z
   .object({
     name: z.string().trim().min(1, 'Name is required').max(255, 'Name is too long'),
     unit: z.string(),
@@ -95,7 +96,11 @@ export const goalFormSchema = z
     isCustomUnit: z.boolean(),
     active: z.boolean(),
     description: z.string().trim(),
-    targetValue: optionalNumericString({ fieldLabel: 'Target value' }),
+    // A new goal requires an initial target; editing never touches it.
+    targetValue:
+      mode === 'create'
+        ? numericString({ fieldLabel: 'Target value', min: 0, minInclusive: false })
+        : optionalNumericString({ fieldLabel: 'Target value' }),
     period: z.enum(GOAL_PERIODS).optional(),
   })
   .transform((values, ctx) => {
@@ -116,8 +121,9 @@ export const goalFormSchema = z
       initialPeriod: values.period,
     };
   });
+}
 
-export type GoalFormOutput = z.output<typeof goalFormSchema>;
+export type GoalFormOutput = z.output<ReturnType<typeof goalFormSchema>>;
 
 /** Raw daily-entry form state. */
 export interface DailyEntryFormValues {

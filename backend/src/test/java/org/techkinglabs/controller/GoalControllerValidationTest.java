@@ -59,7 +59,9 @@ class GoalControllerValidationTest {
                 {
                     "name": "Sleep at 23:00",
                     "unit": "hours",
-                    "active": false
+                    "active": false,
+                    "initialTargetValue": 7,
+                    "initialPeriod": "DAY"
                 }
                 """;
 
@@ -69,5 +71,27 @@ class GoalControllerValidationTest {
                 .andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(201);
+    }
+
+    @Test
+    void halfSpecifiedInitialTargetShouldReturn400() throws Exception {
+        GoalController controller = new GoalController(mock(GoalService.class), mock(TargetHistoryService.class));
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .setMessageConverters(new org.springframework.http.converter.json.JacksonJsonHttpMessageConverter())
+                .build();
+
+        // Value without period, and period without value: both invalid.
+        for (String json : new String[]{
+                "{\"name\":\"Run\",\"unit\":\"km\",\"initialTargetValue\":5}",
+                "{\"name\":\"Run\",\"unit\":\"km\",\"initialPeriod\":\"WEEK\"}",
+                "{\"name\":\"Run\",\"unit\":\"km\",\"initialTargetValue\":-5,\"initialPeriod\":\"WEEK\"}",
+                "{\"name\":\"Run\",\"unit\":\"km\"}"}) {
+            MvcResult result = mockMvc.perform(post("/api/goals")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json))
+                    .andReturn();
+            assertThat(result.getResponse().getStatus()).isEqualTo(400);
+        }
     }
 }

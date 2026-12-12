@@ -1,0 +1,22 @@
+package org.techkinglabs.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import org.techkinglabs.model.Period;
+import java.math.BigDecimal;
+
+/**
+ * Creating a goal requires an initial target: value and period together.
+ * A goal without a target is not valid, and a half-specified target must
+ * be rejected instead of silently dropped.
+ */
+public record GoalCreateRequest(
+    @NotBlank(message = "Name is required") String name,
+    @NotBlank(message = "Unit is required") String unit,
+    Boolean active,
+    String description,
+    @NotNull(message = "Initial target value is required")
+    @Positive(message = "Initial target value must be positive") BigDecimal initialTargetValue,
+    @NotNull(message = "Initial target period is required") Period initialPeriod
+) {}

@@ -45,28 +45,6 @@ class GoalServiceTest {
     }
 
     @Test
-    void testCreateGoalWithoutTargetHistory() {
-        Goal goal = new Goal();
-        goal.setName("Sleep at 23:00");
-        goal.setUnit("hours");
-
-        when(goalRepository.save(any(Goal.class))).thenAnswer(invocation -> {
-            Goal g = invocation.getArgument(0);
-            if (g.getId() == null) {
-                g.setId(1L);
-            }
-            return g;
-        });
-
-        Goal result = goalService.createGoal(goal, null, null);
-
-        assertNotNull(result);
-        assertEquals(1L, result.getId());
-        verify(goalRepository).save(goal);
-        verify(targetHistoryService, never()).addTargetHistory(any(), any(), any(), any(), any());
-    }
-
-    @Test
     void testCreateGoalWithInitialTarget() {
         Goal goal = new Goal();
         goal.setName("Run 5km");

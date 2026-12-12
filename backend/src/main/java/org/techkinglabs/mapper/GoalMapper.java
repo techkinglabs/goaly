@@ -1,6 +1,7 @@
 package org.techkinglabs.mapper;
 
 import org.techkinglabs.dto.GoalResponse;
+import org.techkinglabs.dto.GoalCreateRequest;
 import org.techkinglabs.dto.GoalRequest;
 import org.techkinglabs.dto.TargetHistoryResponse;
 import org.techkinglabs.entity.Goal;
@@ -39,7 +40,7 @@ public class GoalMapper {
         );
     }
 
-    public static Goal toEntity(GoalRequest request) {
+    public static Goal toEntity(GoalCreateRequest request) {
         if (request == null) return null;
         Goal goal = new Goal();
         goal.setName(request.name());
