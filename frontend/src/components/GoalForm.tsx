@@ -118,10 +118,6 @@ const GoalForm: React.FC<GoalFormProps> = ({
 
   return (
     <form onSubmit={handleSubmit} className="w-full" noValidate>
-      {mode === 'edit' ? (
-        <h3 className="mb-4 text-lg font-semibold text-[var(--text-primary)]">Edit Goal</h3>
-      ) : null}
-
       <div className="mb-4">
         <label className="form-label" htmlFor="goal-name">
           Name *
