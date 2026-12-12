@@ -6,6 +6,8 @@ import { formatDate, todayISO } from '../../utils/date';
 import { inlineEntrySchema, validate } from '../../validation/schemas';
 import DatePicker from '../DatePicker';
 import FieldError from '../ui/FieldError';
+import Pagination from '../ui/Pagination';
+import { getErrorMessage } from '../../lib/http';
 import { CheckIcon, CloseIcon, FlashIcon, PencilIcon, PlusIcon, TrashIcon } from '../ui/icons';
 
 export interface InlineEntryValues {
@@ -29,6 +31,8 @@ interface GoalEntriesTableProps {
   onQuickAdd?: () => void | Promise<unknown>;
   isMutating?: boolean;
   deletingEntryId?: number | null;
+  loadError?: unknown;
+  onRetryLoad?: () => void;
 }
 
 interface RowForm {
@@ -74,6 +78,8 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
   onQuickAdd,
   isMutating = false,
   deletingEntryId = null,
+  loadError = null,
+  onRetryLoad,
 }) => {
   const [isAdding, setIsAdding] = useState(false);
   const [addForm, setAddForm] = useState<RowForm>(emptyRow);
@@ -108,8 +114,11 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
       return;
     }
     setAddErrors({});
-    void onCreate(result.data);
-    setIsAdding(false);
+    // Close only on success; runAction resolves undefined on failure, so
+    // typed values survive a server error.
+    void Promise.resolve(onCreate(result.data)).then((created) => {
+      if (created !== undefined) setIsAdding(false);
+    });
   }, [addForm, onCreate]);
 
   const startEdit = useCallback((entry: DailyEntry) => {
@@ -139,13 +148,21 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
         return;
       }
       setEditErrors({});
-      void onUpdate?.(entry, result.data);
-      setEditingId(null);
+      void Promise.resolve(onUpdate?.(entry, result.data)).then((updated) => {
+        if (updated !== undefined) setEditingId(null);
+      });
     },
     [editForm, onUpdate]
   );
 
   const addRowKeyDown = useRowKeyDown(commitAdd, cancelAdd);
+  const editingEntry = recentEntries.find((entry) => entry.id === editingId);
+  const editRowKeyDown = useRowKeyDown(
+    useCallback(() => {
+      if (editingEntry) commitEdit(editingEntry);
+    }, [editingEntry, commitEdit]),
+    cancelEdit
+  );
 
   const addError = addErrors.entryDate ?? addErrors.actualValue;
   const editError = editErrors.entryDate ?? editErrors.actualValue;
@@ -254,7 +271,18 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
               </tr>
             ) : null}
 
-            {recentEntries.length === 0 && !isAdding ? (
+            {loadError ? (
+              <tr>
+                <td colSpan={4} className="py-6 text-center text-[var(--text-muted)]">
+                  Could not load entries: {getErrorMessage(loadError)}
+                  {onRetryLoad ? (
+                    <button type="button" className="btn btn-secondary ml-3" onClick={onRetryLoad}>
+                      Retry
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            ) : recentEntries.length === 0 && !isAdding ? (
               <tr>
                 <td colSpan={4} className="py-6 text-center text-[var(--text-muted)]">
                   No entries yet for this goal
@@ -269,18 +297,7 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
                 return (
                   <tr
                     key={entry.id}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') {
-                        event.preventDefault();
-                        cancelEdit();
-                      } else if (
-                        event.key === 'Enter' &&
-                        (event.target as HTMLElement).tagName !== 'TEXTAREA'
-                      ) {
-                        event.preventDefault();
-                        commitEdit(entry);
-                      }
-                    }}
+                    onKeyDown={editRowKeyDown}
                   >
                     <td className="whitespace-nowrap p-1 text-sm">
                       <DatePicker
@@ -387,35 +404,14 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
         </table>
       </div>
 
-      {totalElements > 0 ? (
-        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-[var(--text-secondary)]">
-          <span>
-            Showing {page * pageSize + (entries.length > 0 ? 1 : 0)}–
-            {page * pageSize + entries.length} of {totalElements}
-          </span>
-          <div className="ml-auto flex items-center gap-2">
-            <button
-              type="button"
-              className="btn btn-secondary mb-0"
-              disabled={page <= 0}
-              onClick={() => onPageChange(page - 1)}
-            >
-              Previous
-            </button>
-            <span aria-live="polite">
-              Page {page + 1} / {totalPages}
-            </span>
-            <button
-              type="button"
-              className="btn btn-secondary mb-0"
-              disabled={page + 1 >= totalPages}
-              onClick={() => onPageChange(page + 1)}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <Pagination
+        page={page}
+        pageSize={pageSize}
+        totalPages={totalPages}
+        totalElements={totalElements}
+        shownCount={entries.length}
+        onPageChange={onPageChange}
+      />
     </div>
   );
 };

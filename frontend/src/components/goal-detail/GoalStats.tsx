@@ -18,7 +18,7 @@ interface GoalStatsProps {
 
 /** Header + summary tiles for a goal. */
 const GoalStats: React.FC<GoalStatsProps> = ({ goal, weeklySummary }) => {
-  const totalActual = weeklySummary?.thisWeek ?? 0;
+  const thisWeekActual = weeklySummary?.thisWeek ?? 0;
   const weeklyChange = useMemo(() => {
     const thisWeek = weeklySummary?.thisWeek ?? 0;
     const lastWeek = weeklySummary?.lastWeek ?? 0;
@@ -35,8 +35,8 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, weeklySummary }) => {
   const derived = useMemo(() => derivePeriodTargets(goal), [goal]);
 
   const goalTarget = effectiveGoalTarget(goal);
-  const percentage = dailyProgressPercent(totalActual, goalTarget);
-  const targetHit = goalTarget > 0 && totalActual >= goalTarget;
+  const percentage = dailyProgressPercent(thisWeekActual, goalTarget);
+  const targetHit = goalTarget > 0 && thisWeekActual >= goalTarget;
 
   return (
     <div className="pane-detail mb-6">
@@ -52,7 +52,7 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, weeklySummary }) => {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className="text-sm text-[var(--text-muted)]">This week</p>
           <p className="text-xl font-semibold text-[var(--text-primary)]">
-            {formatNumber(totalActual)} / {formatNumber(goalTarget)} {goal.unit}
+            {formatNumber(thisWeekActual)} / {formatNumber(goalTarget)} {goal.unit}
             <span
               className={`ml-3 ${targetHit ? 'text-green-600 dark:text-green-400' : ''}`}
             >

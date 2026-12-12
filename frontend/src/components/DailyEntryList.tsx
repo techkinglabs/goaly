@@ -1,10 +1,12 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-react';
 import type { DailyEntry, EntrySortField, Goal } from '../types';
 import { useEntryPage } from '../hooks/useEntryPage';
 import { formatDate } from '../utils/date';
 import { formatNumber, formatPercent } from '../utils/format';
 import EmptyState from './ui/EmptyState';
+import Pagination from './ui/Pagination';
+import { getErrorMessage } from '../lib/http';
 
 interface DailyEntryListProps {
   goals: Goal[];
@@ -124,8 +126,13 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
   const pageItems = currentPage?.content ?? [];
   const totalElements = currentPage?.totalElements ?? 0;
   const totalPages = currentPage?.totalPages ?? 1;
-  const shownFrom = totalElements === 0 ? 0 : page * pageSize + 1;
-  const shownTo = page * pageSize + pageItems.length;
+  // Deleting the last row of the last page shrinks totalPages below the
+  // current page; step back instead of showing an empty page.
+  useEffect(() => {
+    if (currentPage && totalPages > 0 && page >= totalPages) {
+      setPage(totalPages - 1);
+    }
+  }, [currentPage, page, totalPages]);
 
   const toggleSort = useCallback(
     (key: SortKey) => {
@@ -242,7 +249,17 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
           </tbody>
         </table>
 
-        {!pageQuery.isLoading && totalElements === 0 ? (
+        {pageQuery.isError ? (
+          <EmptyState
+            title="Could not load entries"
+            description={getErrorMessage(pageQuery.error)}
+            action={
+              <button type="button" className="btn btn-secondary" onClick={() => void pageQuery.refetch()}>
+                Retry
+              </button>
+            }
+          />
+        ) : !pageQuery.isLoading && totalElements === 0 ? (
           <EmptyState
             title={hasFilters ? 'No entries match your filters' : 'No daily entries yet'}
             description={
@@ -261,49 +278,15 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
         ) : null}
       </div>
 
-      {totalElements > 0 ? (
-        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-[var(--text-secondary)]">
-          <span>
-            Showing {shownFrom}–{shownTo} of {totalElements}
-          </span>
-          <label className="flex items-center gap-2">
-            Per page
-            <select
-              className="form-input mb-0 w-auto"
-              value={pageSize}
-              onChange={(event) => { setPageSize(Number(event.target.value)); setPage(0); }}
-              aria-label="Entries per page"
-            >
-              {[10, 20, 50].map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="ml-auto flex items-center gap-2">
-            <button
-              type="button"
-              className="btn btn-secondary mb-0"
-              disabled={page <= 0}
-              onClick={() => setPage(page - 1)}
-            >
-              Previous
-            </button>
-            <span aria-live="polite">
-              Page {page + 1} / {totalPages}
-            </span>
-            <button
-              type="button"
-              className="btn btn-secondary mb-0"
-              disabled={page + 1 >= totalPages}
-              onClick={() => setPage(page + 1)}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <Pagination
+        page={page}
+        pageSize={pageSize}
+        totalPages={totalPages}
+        totalElements={totalElements}
+        shownCount={pageItems.length}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => { setPageSize(size); setPage(0); }}
+      />
     </div>
   );
 };

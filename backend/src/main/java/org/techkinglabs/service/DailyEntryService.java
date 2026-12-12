@@ -1,23 +1,23 @@
 package org.techkinglabs.service;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.annotation.Transactional;
-import org.techkinglabs.entity.DailyEntry;
-import org.techkinglabs.exception.GoalNotFoundException;
-import org.techkinglabs.exception.ResourceNotFoundException;
-import org.techkinglabs.repository.DailyEntryRepository;
-import org.springframework.stereotype.Service;
-import org.techkinglabs.repository.GoalRepository;
-
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.techkinglabs.dto.EntryTotalsResponse;
+import org.techkinglabs.entity.DailyEntry;
+import org.techkinglabs.exception.GoalNotFoundException;
+import org.techkinglabs.exception.ResourceNotFoundException;
+import org.techkinglabs.repository.DailyEntryRepository;
+import org.techkinglabs.repository.GoalRepository;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -31,7 +31,7 @@ public class DailyEntryService {
     private final Clock clock;
     private final TargetHistoryService targetHistoryService;
 
-    public DailyEntryService(DailyEntryRepository dailyEntryRepository, @Autowired GoalRepository goalRepository, Clock clock, TargetHistoryService targetHistoryService) {
+    public DailyEntryService(DailyEntryRepository dailyEntryRepository, GoalRepository goalRepository, Clock clock, TargetHistoryService targetHistoryService) {
         this.dailyEntryRepository = dailyEntryRepository;
         this.goalRepository = goalRepository;
         this.clock = clock;
@@ -67,11 +67,11 @@ public class DailyEntryService {
         // JPQL pattern makes PostgreSQL fail to infer the type of a null
         // parameter (SQLState 42P18).
         Specification<DailyEntry> spec = (root, query, cb) -> {
-            var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
+            var predicates = new ArrayList<Predicate>();
             if (goalId != null) predicates.add(cb.equal(root.get("goalId"), goalId));
             if (dateFrom != null) predicates.add(cb.greaterThanOrEqualTo(root.get("entryDate"), dateFrom));
             if (dateTo != null) predicates.add(cb.lessThanOrEqualTo(root.get("entryDate"), dateTo));
-            return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+            return cb.and(predicates.toArray(new Predicate[0]));
         };
         return dailyEntryRepository.findAll(spec, PageRequest.of(page, size, sort));
     }

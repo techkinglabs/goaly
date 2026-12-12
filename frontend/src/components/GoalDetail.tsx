@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { ChartRange, DailyEntry, DailyEntryPayload, Goal } from '../types';
 import { useTargetHistory } from '../hooks/useTargetHistory';
 import { useEntryPage, useGoalWeeklySummary } from '../hooks/useEntryPage';
@@ -22,13 +22,9 @@ interface GoalDetailProps {
 }
 
 /**
- * Composition root for the goal detail pane.
- *
- * BUGFIX: the previous version returned early (`if (!goal) return …`) *before*
- * calling ~10 `useMemo` hooks, so the hook order changed between renders — a
- * direct violation of the Rules of Hooks that could corrupt state or crash.
- * `goal` is now a required prop and the parent renders the empty state, so
- * every hook here runs unconditionally.
+ * Composition root for the goal detail pane. `goal` is a required prop and
+ * the parent renders the empty state, so every hook here runs
+ * unconditionally.
  */
 const GoalDetail: React.FC<GoalDetailProps> = ({
   goal,
@@ -59,6 +55,15 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
   });
   const weeklySummaryQuery = useGoalWeeklySummary(goal.id);
 
+  // Deleting the last row of the last page shrinks totalPages below the
+  // current page; step back instead of showing an empty page.
+  const entriesTotalPages = entriesQuery.data?.totalPages ?? 1;
+  useEffect(() => {
+    if (entriesQuery.data && entriesTotalPages > 0 && entriesPage >= entriesTotalPages) {
+      setEntriesPage(entriesTotalPages - 1);
+    }
+  }, [entriesQuery.data, entriesPage, entriesTotalPages]);
+
   const handleCreateEntry = useCallback(
     (values: InlineEntryValues) =>
       runAction(
@@ -74,7 +79,7 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
     [runAction, onCreateEntry, goal.id]
   );
 
-   const handleUpdateEntry = useCallback(
+  const handleUpdateEntry = useCallback(
      (entry: DailyEntry, values: InlineEntryValues) =>
        runAction(
          () =>
@@ -90,19 +95,23 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
      [runAction, onUpdateEntry]
    );
 
-   const handleQuickAdd = useCallback(() => {
-     const historyEntry = effectiveHistoryEntry(goal, new Date());
-     const dailyTarget = derivePeriodEquivalents(
-       historyEntry?.targetValue ?? 0,
-       historyEntry?.period ?? 'WEEK'
-     ).day;
-     void onCreateEntry({
-       goalId: goal.id,
-       entryDate: todayISO(),
-       actualValue: dailyTarget,
-       note: null,
-     });
-   }, [onCreateEntry, goal.id]);
+  const handleQuickAdd = useCallback(() => {
+    const historyEntry = effectiveHistoryEntry(goal, new Date());
+    const dailyTarget = derivePeriodEquivalents(
+      historyEntry?.targetValue ?? 0,
+      historyEntry?.period ?? 'WEEK'
+    ).day;
+    return runAction(
+      () =>
+        onCreateEntry({
+          goalId: goal.id,
+          entryDate: todayISO(),
+          actualValue: dailyTarget,
+          note: null,
+        }),
+      { errorMessage: 'Failed to create entry' }
+    );
+  }, [runAction, onCreateEntry, goal]);
 
   const handleAddTarget = useCallback(
     (input: Parameters<typeof addTarget>[0]) =>
@@ -150,13 +159,15 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
         isMutating={isAdding || isUpdating || isDeleting}
       />
 
-       <GoalEntriesTable
+      <GoalEntriesTable
          goal={goal}
          entries={entriesQuery.data?.content ?? []}
          page={entriesPage}
          pageSize={entriesPageSize}
          totalPages={entriesQuery.data?.totalPages ?? 1}
          totalElements={entriesQuery.data?.totalElements ?? 0}
+         loadError={entriesQuery.isError ? entriesQuery.error : null}
+         onRetryLoad={() => void entriesQuery.refetch()}
          onPageChange={setEntriesPage}
          onCreate={handleCreateEntry}
          onUpdate={handleUpdateEntry}
