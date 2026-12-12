@@ -5,6 +5,7 @@ import {
   derivePeriodTargets,
   dailyProgressPercent,
   effectiveGoalTarget,
+  progressBarClass,
 } from '../../utils/goalMath';
 import { formatNumber, formatPercent } from '../../utils/format';
 import GoalStatusDot from '../ui/GoalStatusDot';
@@ -47,86 +48,58 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, weeklySummary }) => {
         <p className="mt-1 text-[var(--text-secondary)]">{goal.description || 'No description'}</p>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="stat-tile">
-          <p className="text-sm text-[var(--text-muted)]">Progress</p>
+      <div className="stat-tile mb-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-sm text-[var(--text-muted)]">This week</p>
           <p className="text-xl font-semibold text-[var(--text-primary)]">
-            {formatPercent(percentage)}
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Calculated from weekly target ({formatNumber(derived.week)} {goal.unit}/wk)
+            {formatNumber(totalActual)} / {formatNumber(goalTarget)} {goal.unit}
+            <span
+              className={`ml-3 ${targetHit ? 'text-green-600 dark:text-green-400' : ''}`}
+            >
+              {formatPercent(percentage)}
+            </span>
           </p>
         </div>
-        <div className="stat-tile">
-          <p className="text-sm text-[var(--text-muted)]">Delivered Target</p>
-          <p className="text-xl font-semibold text-[var(--text-primary)]">
-             {formatNumber(totalActual)} / {formatNumber(goalTarget)} {goal.unit}
-          </p>
-          <p
-            className={`mt-1 text-xs ${
-              targetHit ? 'text-green-600 dark:text-green-400' : 'text-[var(--text-muted)]'
-            }`}
-          >
-            {formatPercent(percentage)} of target{' '}
-            {targetHit ? '— Target reached ✅' : '— Not reached yet'}
-          </p>
+        <div
+          className="progress-track mt-3 h-2 w-full"
+          role="progressbar"
+          aria-valuenow={Math.round(percentage)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={`${goal.name} weekly progress`}
+        >
+          <div
+            className={`h-2 rounded-full ${progressBarClass(percentage)}`}
+            style={{ width: `${Math.min(percentage, 100)}%` }}
+          />
         </div>
+        <p className="mt-2 text-sm text-[var(--text-muted)]">
+          Last week {formatNumber(weeklyChange.lastWeek)} {goal.unit}
+          {weeklyChange.hasChange ? (
+            <>
+              {' · '}
+              <span
+                className={
+                  weeklyChange.changePct >= 0
+                    ? 'text-green-600 dark:text-green-400'
+                    : 'text-red-600 dark:text-red-400'
+                }
+              >
+                {weeklyChange.changePct >= 0 ? '+' : ''}
+                {formatPercent(weeklyChange.changePct)}{' '}
+                {weeklyChange.changePct >= 0 ? 'more' : 'less'}
+              </span>
+            </>
+          ) : null}
+          {targetHit ? ' · Target reached ✅' : ''}
+        </p>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-2">
-        <div className="stat-tile mb-0">
-          <p className="mb-2 text-sm text-[var(--text-muted)]">Weekly Change</p>
-          <div className="grid grid-cols-3 gap-2 text-center sm:gap-4">
-            <div>
-              <p className="text-xs text-[var(--text-muted)]">This Week</p>
-              <p className="text-base font-semibold break-words sm:text-lg text-[var(--text-primary)]">
-                {formatNumber(weeklyChange.thisWeek)} {goal.unit}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-[var(--text-muted)]">Last Week</p>
-              <p className="text-base font-semibold break-words sm:text-lg text-[var(--text-primary)]">
-                {formatNumber(weeklyChange.lastWeek)} {goal.unit}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-[var(--text-muted)]">Change</p>
-              {weeklyChange.hasChange ? (
-                <p
-                  className={`text-lg font-semibold ${
-                    weeklyChange.changePct >= 0
-                      ? 'text-green-600 dark:text-green-400'
-                      : 'text-red-600 dark:text-red-400'
-                  }`}
-                >
-                  {weeklyChange.changePct >= 0 ? '+' : ''}
-                  {formatPercent(weeklyChange.changePct)}
-                  <span className="text-xs font-normal">
-                    {' '}
-                    ({weeklyChange.changePct >= 0 ? 'more' : 'less'} than last week)
-                  </span>
-                </p>
-              ) : (
-                <p className="text-base font-semibold break-words sm:text-lg text-[var(--text-primary)]">—</p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="stat-tile mb-0">
-          <p className="mb-2 text-sm text-[var(--text-muted)]">Derived Targets</p>
-          <div className="grid grid-cols-3 gap-2 text-center sm:gap-4">
-            {(['week', 'month', 'year'] as const).map((period) => (
-              <div key={period}>
-                <p className="text-xs capitalize text-[var(--text-muted)]">Per {period}</p>
-                <p className="text-base font-semibold break-words sm:text-lg text-[var(--text-primary)]">
-                  {formatNumber(derived[period])} {goal.unit}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+      <p className="text-sm text-[var(--text-muted)]">
+        Per week {formatNumber(derived.week)} {goal.unit} · Per month{' '}
+        {formatNumber(derived.month)} {goal.unit} · Per year {formatNumber(derived.year)}{' '}
+        {goal.unit}
+      </p>
     </div>
   );
 };

@@ -503,3 +503,12 @@ export function periodLabel(period?: string): string {
   if (!period) return '';
   return period.charAt(0).toUpperCase() + period.slice(1).toLowerCase();
 }
+
+/** Progress-bar color by percentage, shared by goal list and detail. */
+export function progressBarClass(percentage: number): string {
+  if (percentage >= 100) return 'bg-green-500';
+  if (percentage >= 75) return 'bg-blue-500';
+  if (percentage >= 50) return 'bg-yellow-500';
+  if (percentage >= 25) return 'bg-orange-500';
+  return 'bg-red-500';
+}

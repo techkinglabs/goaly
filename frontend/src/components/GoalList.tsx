@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
 import type { Goal } from '../types';
-import { effectiveGoalTarget, effectiveGoalPeriod, periodLabel } from '../utils/goalMath';
+import { effectiveGoalTarget, effectiveGoalPeriod, periodLabel, progressBarClass } from '../utils/goalMath';
 import { formatNumber, formatPercent } from '../utils/format';
 import GoalStatusDot from './ui/GoalStatusDot';
 import EmptyState from './ui/EmptyState';
@@ -17,14 +17,6 @@ interface GoalListProps {
   onDelete?: (id: number) => void;
   onSelect?: (goal: Goal) => void;
   deletingGoalId?: number | null;
-}
-
-function progressBarClass(percentage: number): string {
-  if (percentage >= 100) return 'bg-green-500';
-  if (percentage >= 75) return 'bg-blue-500';
-  if (percentage >= 50) return 'bg-yellow-500';
-  if (percentage >= 25) return 'bg-orange-500';
-  return 'bg-red-500';
 }
 
 interface GoalListItemProps {
