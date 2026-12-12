@@ -13,7 +13,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.techkinglabs.dto.EntryTotalsResponse;
 import org.techkinglabs.entity.DailyEntry;
+import org.techkinglabs.entity.Goal;
 import org.techkinglabs.repository.DailyEntryRepository;
+import org.techkinglabs.repository.GoalRepository;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -35,22 +37,38 @@ class DailyEntryPagingIntegrationTest {
             new PostgreSQLContainer("postgres:17");
 
     private final DailyEntryRepository repository;
+    private final GoalRepository goalRepository;
+    private Long goal1Id;
+    private Long goal2Id;
 
     @Autowired
-    DailyEntryPagingIntegrationTest(DailyEntryRepository repository) {
+    DailyEntryPagingIntegrationTest(DailyEntryRepository repository, GoalRepository goalRepository) {
         this.repository = repository;
+        this.goalRepository = goalRepository;
     }
 
     @BeforeEach
     void seed() {
         repository.deleteAll();
+        goalRepository.deleteAll();
+        goal1Id = goalRepository.save(goal("goal-1")).getId();
+        goal2Id = goalRepository.save(goal("goal-2")).getId();
         // 25 entries for goal 1 on consecutive days, 3 for goal 2.
         for (int i = 0; i < 25; i++) {
-            repository.save(entry(1L, LocalDate.of(2026, 1, 1).plusDays(i), i + 1));
+            repository.save(entry(goal1Id, LocalDate.of(2026, 1, 1).plusDays(i), i + 1));
         }
         for (int i = 0; i < 3; i++) {
-            repository.save(entry(2L, LocalDate.of(2026, 1, 20).plusDays(i), 100));
+            repository.save(entry(goal2Id, LocalDate.of(2026, 1, 20).plusDays(i), 100));
         }
+    }
+
+    private Goal goal(String name) {
+        Goal goal = new Goal();
+        goal.setName(name);
+        goal.setDescription("paging test");
+        goal.setUnit("units");
+        goal.setActive(true);
+        return goal;
     }
 
     private DailyEntry entry(Long goalId, LocalDate date, long value) {
@@ -64,7 +82,7 @@ class DailyEntryPagingIntegrationTest {
 
     @Test
     void returnsOnlyRequestedPageNewestFirst() {
-        Page<DailyEntry> page = repository.findPage(1L, null, null,
+        Page<DailyEntry> page = repository.findPage(goal1Id, null, null,
                 PageRequest.of(1, 20, Sort.by(Sort.Direction.DESC, "entryDate")
                         .and(Sort.by(Sort.Direction.DESC, "id"))));
 
@@ -89,11 +107,11 @@ class DailyEntryPagingIntegrationTest {
                 LocalDate.of(2026, 1, 19), LocalDate.of(2026, 1, 25));
 
         EntryTotalsResponse goal1 = totals.stream()
-                .filter(t -> t.goalId() == 1L).findFirst().orElseThrow();
+                .filter(t -> t.goalId().equals(goal1Id)).findFirst().orElseThrow();
         assertThat(goal1.total()).isEqualByComparingTo("325");
         assertThat(goal1.weekTotal()).isEqualByComparingTo("154");
 
-        assertThat(repository.sumActualValue(2L,
+        assertThat(repository.sumActualValue(goal2Id,
                 LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31)))
                 .isEqualByComparingTo("300");
     }
