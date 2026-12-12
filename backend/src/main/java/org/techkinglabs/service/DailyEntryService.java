@@ -12,6 +12,7 @@ import org.techkinglabs.repository.GoalRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.techkinglabs.dto.EntryTotalsResponse;
 
 import java.math.BigDecimal;
@@ -62,7 +63,17 @@ public class DailyEntryService {
         }
         Sort sort = Sort.by(ascending ? Sort.Direction.ASC : Sort.Direction.DESC, sortField)
                 .and(Sort.by(Sort.Direction.DESC, "id"));
-        return dailyEntryRepository.findPage(goalId, dateFrom, dateTo, PageRequest.of(page, size, sort));
+        // Predicates only for present filters: a ":param IS NULL OR ..."
+        // JPQL pattern makes PostgreSQL fail to infer the type of a null
+        // parameter (SQLState 42P18).
+        Specification<DailyEntry> spec = (root, query, cb) -> {
+            var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
+            if (goalId != null) predicates.add(cb.equal(root.get("goalId"), goalId));
+            if (dateFrom != null) predicates.add(cb.greaterThanOrEqualTo(root.get("entryDate"), dateFrom));
+            if (dateTo != null) predicates.add(cb.lessThanOrEqualTo(root.get("entryDate"), dateTo));
+            return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        };
+        return dailyEntryRepository.findAll(spec, PageRequest.of(page, size, sort));
     }
 
     @Transactional(readOnly = true)

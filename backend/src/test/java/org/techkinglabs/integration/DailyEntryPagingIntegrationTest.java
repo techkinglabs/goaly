@@ -6,8 +6,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -16,6 +14,7 @@ import org.techkinglabs.entity.DailyEntry;
 import org.techkinglabs.entity.Goal;
 import org.techkinglabs.repository.DailyEntryRepository;
 import org.techkinglabs.repository.GoalRepository;
+import org.techkinglabs.service.DailyEntryService;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -38,13 +37,16 @@ class DailyEntryPagingIntegrationTest {
 
     private final DailyEntryRepository repository;
     private final GoalRepository goalRepository;
+    private final DailyEntryService service;
     private Long goal1Id;
     private Long goal2Id;
 
     @Autowired
-    DailyEntryPagingIntegrationTest(DailyEntryRepository repository, GoalRepository goalRepository) {
+    DailyEntryPagingIntegrationTest(DailyEntryRepository repository, GoalRepository goalRepository,
+                                    DailyEntryService service) {
         this.repository = repository;
         this.goalRepository = goalRepository;
+        this.service = service;
     }
 
     @BeforeEach
@@ -82,9 +84,7 @@ class DailyEntryPagingIntegrationTest {
 
     @Test
     void returnsOnlyRequestedPageNewestFirst() {
-        Page<DailyEntry> page = repository.findPage(goal1Id, null, null,
-                PageRequest.of(1, 20, Sort.by(Sort.Direction.DESC, "entryDate")
-                        .and(Sort.by(Sort.Direction.DESC, "id"))));
+        Page<DailyEntry> page = service.getEntriesPage(goal1Id, null, null, 1, 20, "entryDate", false);
 
         assertThat(page.getTotalElements()).isEqualTo(25);
         assertThat(page.getTotalPages()).isEqualTo(2);
@@ -94,9 +94,8 @@ class DailyEntryPagingIntegrationTest {
 
     @Test
     void filtersByDateRange() {
-        Page<DailyEntry> page = repository.findPage(null,
-                LocalDate.of(2026, 1, 20), LocalDate.of(2026, 1, 22),
-                PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "entryDate")));
+        Page<DailyEntry> page = service.getEntriesPage(null,
+                LocalDate.of(2026, 1, 20), LocalDate.of(2026, 1, 22), 0, 20, "entryDate", false);
 
         assertThat(page.getTotalElements()).isEqualTo(6);
     }
