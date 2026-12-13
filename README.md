@@ -13,6 +13,16 @@ shown per week, month and year.
 
 - Goals with a mandatory initial target and a full target history — when a
   target changes, past periods keep the target that was effective then.
+  A target can carry an explicit `validTo`: setting it ends the goal (or
+  pauses it, when a later target follows). Adding a target relinks the
+  previous one by default (`relinkPrevious`, null = true: previous ends
+  the day before); with `relinkPrevious: false` the previous explicit
+  `validTo` is preserved and the gap between the targets is a pause.
+  Deleting a target leaves a gap instead of extending its neighbours.
+  A goal shows as inactive when its manual flag is off or no target
+  covers today, so an ended/paused goal reactivates by adding a target
+  covering today. Entries logged during a pause are kept with a null
+  target snapshot; percentages are not computed for them.
 - Multiple daily entries per goal and day (morning walk + evening skating
   are two entries, summed by the chart).
 - Activity mappings: entries of a source goal (Ice Skating) automatically
@@ -42,11 +52,13 @@ shown per week, month and year.
 ## Design decisions
 
 - **Target snapshot on entries.** Each entry stores the target effective on
-  its date, so changing a target today does not rewrite yesterday's
-  progress.
-- **Effective target by date.** Target history records carry `validFrom`;
-  the effective target for a date is derived from the history, and period
-  equivalents (per day/week/month/year) are computed from it.
+  its date (null during a pause), so changing a target today does not
+  rewrite yesterday's progress.
+- **Effective target by date.** Target history records carry `validFrom`
+  and an optional `validTo`; the effective target for a date is the
+  record covering it, and period equivalents (per day/week/month/year)
+  are computed from it. Gaps between records are pauses with no
+  effective target.
 - **Aggregates in the database.** Totals, weekly sums and chart series are
   SQL aggregations (including a native `generate_series` chart query), not
   client-side reductions over all entries.

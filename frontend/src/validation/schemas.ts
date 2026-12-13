@@ -164,6 +164,7 @@ export const targetHistorySchema = z
     validTo: optionalIsoDateString,
     targetValue: numericString({ fieldLabel: 'Target value', min: 0, minInclusive: false }),
     period: z.enum(TARGET_PERIODS),
+    relinkPrevious: z.boolean().default(true),
   })
   .superRefine((values, ctx) => {
     if (values.validTo && values.validTo < values.validFrom) {

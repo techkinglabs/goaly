@@ -29,8 +29,12 @@ public class DailyEntry {
     @NotNull(message = "Actual value is required")
     private BigDecimal actualValue;
 
-    @Column(name = "target_value", nullable = false)
-    @NotNull(message = "Target value is required")
+    /**
+     * Snapshot of the target effective on the entry date. Null when no
+     * target covered that date (pause gap or after the goal ended):
+     * the entry still counts, percentages are not computed for it.
+     */
+    @Column(name = "target_value")
     private BigDecimal targetValue;
 
     @Column(name = "note", length = 1000)

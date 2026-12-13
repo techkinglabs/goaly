@@ -7,6 +7,7 @@ public record GoalResponse(
     String name,
     String unit,
     boolean active,
+    boolean manualActive,
     String description,
     List<TargetHistoryResponse> targetHistory
 ) {}

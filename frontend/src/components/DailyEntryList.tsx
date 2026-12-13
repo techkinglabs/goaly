@@ -44,7 +44,7 @@ const EntryRow = React.memo<EntryRowProps>(
         </td>
         <td className="whitespace-nowrap">{formatDate(entry.entryDate)}</td>
         <td className="whitespace-nowrap">{formatNumber(entry.actualValue)}</td>
-        <td className="whitespace-nowrap">{formatNumber(entry.targetValue)}</td>
+        <td className="whitespace-nowrap">{entry.targetValue == null ? '—' : formatNumber(entry.targetValue)}</td>
         <td className="whitespace-nowrap">
           <div className="flex items-center">
             <div
@@ -248,7 +248,7 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
                 key={entry.id}
                 entry={entry}
                 goalName={getGoalName(entry.goalId)}
-                progress={entry.targetValue > 0 ? (entry.actualValue / entry.targetValue) * 100 : 0}
+                progress={entry.targetValue != null && entry.targetValue > 0 ? (entry.actualValue / entry.targetValue) * 100 : 0}
                 isDeleting={deletingEntryId === entry.id}
                 onEdit={onEdit}
                 onDelete={onDelete}

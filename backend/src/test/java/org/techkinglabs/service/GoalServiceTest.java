@@ -1,6 +1,7 @@
 package org.techkinglabs.service;
 
 import org.techkinglabs.entity.Goal;
+import org.techkinglabs.entity.TargetHistory;
 import org.techkinglabs.repository.GoalRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,8 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -149,5 +152,26 @@ class GoalServiceTest {
         verify(goalRepository).findById(id);
         verify(dailyEntryService, never()).deleteDailyEntriesByGoalId(anyLong());
         verify(goalRepository, never()).delete(any());
+    }
+
+    @Test
+    void testGetGoalsFiltersByDerivedActive() {
+        // Clock is fixed at 2026-01-01 in setUp.
+        Goal covering = new Goal(); covering.setId(1L); covering.setActive(true);
+        Goal expired = new Goal(); expired.setId(2L); expired.setActive(true);
+        Goal manualOff = new Goal(); manualOff.setId(3L); manualOff.setActive(false);
+        when(goalRepository.findAll()).thenReturn(List.of(covering, expired, manualOff));
+
+        TargetHistory open = new TargetHistory();
+        open.setValidFrom(java.time.LocalDate.of(2025, 12, 1));
+        TargetHistory ended = new TargetHistory();
+        ended.setValidFrom(java.time.LocalDate.of(2025, 11, 1));
+        ended.setValidTo(java.time.LocalDate.of(2025, 12, 31));
+        when(targetHistoryService.getTargetHistoryByGoalIds(List.of(1L, 2L, 3L)))
+                .thenReturn(Map.of(1L, List.of(open), 2L, List.of(ended), 3L, List.of(open)));
+
+        assertEquals(List.of(covering), goalService.getGoals(true));
+        assertEquals(List.of(expired, manualOff), goalService.getGoals(false));
+        assertEquals(3, goalService.getGoals(null).size());
     }
 }

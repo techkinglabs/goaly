@@ -14,6 +14,8 @@ import org.techkinglabs.service.GoalService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.techkinglabs.service.TargetHistoryService;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -24,10 +26,12 @@ public class GoalController {
 
     private final GoalService goalService;
     private final TargetHistoryService targetHistoryService;
+    private final Clock clock;
 
-    public GoalController(GoalService goalService, TargetHistoryService targetHistoryService) {
+    public GoalController(GoalService goalService, TargetHistoryService targetHistoryService, Clock clock) {
         this.goalService = goalService;
         this.targetHistoryService = targetHistoryService;
+        this.clock = clock;
     }
 
     @GetMapping
@@ -36,14 +40,14 @@ public class GoalController {
         List<Long> goalIds = goals.stream().map(Goal::getId).toList();
         Map<Long, List<TargetHistory>> histories = targetHistoryService.getTargetHistoryByGoalIds(goalIds);
         return goals.stream()
-                .map(g -> GoalMapper.toResponse(g, histories.get(g.getId())))
+                .map(g -> GoalMapper.toResponse(g, histories.get(g.getId()), LocalDate.now(clock)))
                 .collect(Collectors.toList());
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<GoalResponse> getGoalById(@PathVariable Long id) {
         return goalService.getGoalById(id)
-                .map(goal -> ResponseEntity.ok(GoalMapper.toResponse(goal, targetHistoryService.getTargetHistory(goal.getId()))))
+                .map(goal -> ResponseEntity.ok(GoalMapper.toResponse(goal, targetHistoryService.getTargetHistory(goal.getId()), LocalDate.now(clock))))
                 .orElse(ResponseEntity.notFound().build());
     }
 
@@ -51,7 +55,7 @@ public class GoalController {
     public ResponseEntity<GoalResponse> createGoal(@RequestBody @Valid GoalCreateRequest goalRequest) {
         Goal goal = GoalMapper.toEntity(goalRequest);
         Goal createdGoal = goalService.createGoal(goal, goalRequest.initialTargetValue(), goalRequest.initialPeriod());
-        return ResponseEntity.status(201).body(GoalMapper.toResponse(createdGoal, targetHistoryService.getTargetHistory(createdGoal.getId())));
+        return ResponseEntity.status(201).body(GoalMapper.toResponse(createdGoal, targetHistoryService.getTargetHistory(createdGoal.getId()), LocalDate.now(clock)));
     }
 
     @PutMapping("/{id}")
@@ -59,7 +63,7 @@ public class GoalController {
         Goal goal = goalService.getGoalById(id).orElseThrow(() -> new GoalNotFoundException(id));
         GoalMapper.updateEntityFromRequest(goalRequest, goal);
         Goal updatedGoal = goalService.updateGoal(goal);
-        return ResponseEntity.ok(GoalMapper.toResponse(updatedGoal, targetHistoryService.getTargetHistory(updatedGoal.getId())));
+        return ResponseEntity.ok(GoalMapper.toResponse(updatedGoal, targetHistoryService.getTargetHistory(updatedGoal.getId()), LocalDate.now(clock)));
     }
 
     @DeleteMapping("/{id}")
@@ -72,7 +76,7 @@ public class GoalController {
     public ResponseEntity<TargetHistoryResponse> addTargetHistory(
             @PathVariable Long id,
             @Valid @RequestBody TargetHistoryRequest targetHistoryRequest)  {
-        TargetHistory history = targetHistoryService.addTargetHistory(id, targetHistoryRequest.validFrom(), targetHistoryRequest.validTo(), targetHistoryRequest.targetValue(), targetHistoryRequest.period());
+        TargetHistory history = targetHistoryService.addTargetHistory(id, targetHistoryRequest.validFrom(), targetHistoryRequest.validTo(), targetHistoryRequest.targetValue(), targetHistoryRequest.period(), targetHistoryRequest.relinkPrevious());
         return ResponseEntity.status(201).body(GoalMapper.toTargetHistoryResponse(history));
     }
 
@@ -88,7 +92,7 @@ public class GoalController {
             @PathVariable Long id,
             @PathVariable Long historyId,
             @Valid @RequestBody TargetHistoryRequest targetHistoryRequest) {
-        TargetHistory history = targetHistoryService.updateTargetHistory(id, historyId,targetHistoryRequest.validFrom() , targetHistoryRequest.validTo(), targetHistoryRequest.targetValue(), targetHistoryRequest.period());
+        TargetHistory history = targetHistoryService.updateTargetHistory(id, historyId, targetHistoryRequest.validFrom(), targetHistoryRequest.validTo(), targetHistoryRequest.targetValue(), targetHistoryRequest.period(), targetHistoryRequest.relinkPrevious());
         return ResponseEntity.ok(GoalMapper.toTargetHistoryResponse(history));
     }
 

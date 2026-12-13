@@ -9,6 +9,7 @@ import org.techkinglabs.entity.Goal;
 import org.techkinglabs.service.GoalService;
 import org.techkinglabs.service.TargetHistoryService;
 
+import java.time.Clock;
 import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,7 +23,7 @@ class GoalControllerValidationTest {
     void validationErrorShouldReturn400BadRequestNot500InternalServerError() throws Exception {
         GoalService goalService = mock(GoalService.class);
         TargetHistoryService targetHistoryService = mock(TargetHistoryService.class);
-        GoalController controller = new GoalController(goalService,targetHistoryService);
+        GoalController controller = new GoalController(goalService, targetHistoryService, Clock.systemUTC());
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -41,7 +42,7 @@ class GoalControllerValidationTest {
     void validRequestShouldReturn201Created() throws Exception {
         GoalService goalService = mock(GoalService.class);
         TargetHistoryService targetHistoryService = mock(TargetHistoryService.class);
-        GoalController controller = new GoalController(goalService,targetHistoryService);
+        GoalController controller = new GoalController(goalService, targetHistoryService, Clock.systemUTC());
 
         Goal createdGoal = new Goal();
         createdGoal.setId(1L);
@@ -75,7 +76,7 @@ class GoalControllerValidationTest {
 
     @Test
     void halfSpecifiedInitialTargetShouldReturn400() throws Exception {
-        GoalController controller = new GoalController(mock(GoalService.class), mock(TargetHistoryService.class));
+        GoalController controller = new GoalController(mock(GoalService.class), mock(TargetHistoryService.class), Clock.systemUTC());
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new org.springframework.http.converter.json.JacksonJsonHttpMessageConverter())
@@ -97,7 +98,7 @@ class GoalControllerValidationTest {
 
     @Test
     void invalidEnumAndOverlongNameShouldReturn400() throws Exception {
-        GoalController controller = new GoalController(mock(GoalService.class), mock(TargetHistoryService.class));
+        GoalController controller = new GoalController(mock(GoalService.class), mock(TargetHistoryService.class), Clock.systemUTC());
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new org.springframework.http.converter.json.JacksonJsonHttpMessageConverter())

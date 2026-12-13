@@ -2,6 +2,7 @@ package org.techkinglabs.service;
 
 import org.springframework.transaction.annotation.Transactional;
 import org.techkinglabs.entity.Goal;
+import org.techkinglabs.entity.TargetHistory;
 import org.techkinglabs.exception.GoalNotFoundException;
 import org.techkinglabs.model.Period;
 import org.techkinglabs.repository.GoalRepository;
@@ -10,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -31,10 +33,19 @@ public class GoalService {
 
     @Transactional(readOnly = true)
     public List<Goal> getGoals(Boolean active) {
+        List<Goal> goals = goalRepository.findAll();
         if (active == null) {
-            return goalRepository.findAll();
+            return goals;
         }
-        return active ? goalRepository.findByActiveTrue() : goalRepository.findByActiveFalse();
+        // Filter by derived active (manual flag AND target covering
+        // today), matching GoalResponse.active.
+        Map<Long, List<TargetHistory>> histories =
+                targetHistoryService.getTargetHistoryByGoalIds(goals.stream().map(Goal::getId).toList());
+        LocalDate today = LocalDate.now(clock);
+        return goals.stream()
+                .filter(g -> (g.isActive()
+                        && TargetHistoryService.coversDate(histories.get(g.getId()), today)) == active)
+                .toList();
     }
 
     @Transactional(readOnly = true)

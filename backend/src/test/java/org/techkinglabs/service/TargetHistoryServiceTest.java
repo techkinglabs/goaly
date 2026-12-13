@@ -12,14 +12,12 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,8 +30,6 @@ class TargetHistoryServiceTest {
     @Mock
     private GoalRepository goalRepository;
 
-    private final Clock clock = Clock.systemUTC();
-
     @InjectMocks
     private TargetHistoryService targetHistoryService;
 
@@ -43,170 +39,203 @@ class TargetHistoryServiceTest {
         Goal goal = new Goal();
         goal.setId(1L);
         when(goalRepository.findById(1L)).thenReturn(Optional.of(goal));
+        when(targetHistoryRepository.save(any(TargetHistory.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private TargetHistory history(Long id, String from, String to) {
+        TargetHistory h = new TargetHistory();
+        h.setId(id);
+        h.setGoalId(1L);
+        h.setValidFrom(LocalDate.parse(from));
+        h.setValidTo(to == null ? null : LocalDate.parse(to));
+        h.setTargetValue(new BigDecimal("5"));
+        h.setPeriod(Period.WEEK);
+        return h;
     }
 
     @Test
-    void testAddTargetHistoryRejectsValidToBeforeValidFrom() {
-        Long goalId = 1L;
-
+    void addRejectsValidToBeforeValidFrom() {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> targetHistoryService.addTargetHistory(goalId, LocalDate.of(2026, 1, 10), LocalDate.of(2026, 1, 1),
-                        new BigDecimal("5"), Period.WEEK));
+                () -> targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 1, 10),
+                        LocalDate.of(2026, 1, 1), new BigDecimal("5"), Period.WEEK));
         assertTrue(ex.getMessage().contains("validTo"));
         verify(targetHistoryRepository, never()).save(any());
     }
 
     @Test
-    void testAddTargetHistoryEditsExistingRecordWithNullValidTo() {
-        Long goalId = 1L;
-        LocalDate validFrom = LocalDate.of(2026, 1, 5);
+    void addRelinksPreviousByDefault() {
+        TargetHistory previous = history(1L, "2026-01-01", null);
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(previous));
 
-        TargetHistory existing = new TargetHistory();
-        existing.setId(2L);
-        existing.setGoalId(goalId);
-        existing.setValidFrom(validFrom);
-        existing.setTargetValue(new BigDecimal("4"));
-        when(targetHistoryRepository.findFirstByGoalIdAndValidFromLessThanEqualOrderByValidFromDesc(goalId, validFrom))
-                .thenReturn(Optional.of(existing));
-        when(targetHistoryRepository.findOverlapping(goalId, validFrom, 2L))
-                .thenReturn(Optional.empty());
-        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(goalId))
-                .thenReturn(List.of(existing));
-        when(targetHistoryRepository.save(any(TargetHistory.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        TargetHistory result = targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 2, 1),
+                null, new BigDecimal("7"), Period.WEEK, null);
 
-        TargetHistory result = targetHistoryService.addTargetHistory(goalId, validFrom, null,
-                new BigDecimal("7"), Period.WEEK);
-
-        assertEquals(existing, result);
-        verify(targetHistoryRepository).findOverlapping(goalId, validFrom, 2L);
+        assertEquals(LocalDate.of(2026, 1, 31), previous.getValidTo());
+        assertNull(result.getValidTo());
     }
 
     @Test
-    void testAddTargetHistoryDetectsOverlapWhenValidToIsNull() {
-        Long goalId = 1L;
-        LocalDate validFrom = LocalDate.of(2026, 1, 5);
+    void addWithoutRelinkPreservesExplicitValidToAndPauseGap() {
+        TargetHistory previous = history(1L, "2026-01-01", "2026-01-31");
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(previous));
 
-        TargetHistory existing = new TargetHistory();
-        existing.setId(2L);
-        existing.setGoalId(goalId);
-        existing.setValidFrom(validFrom);
-        when(targetHistoryRepository.findFirstByGoalIdAndValidFromLessThanEqualOrderByValidFromDesc(goalId, validFrom))
-                .thenReturn(Optional.of(existing));
+        targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 3, 1),
+                null, new BigDecimal("7"), Period.WEEK, false);
 
-        when(targetHistoryRepository.findOverlapping(goalId, validFrom, 2L))
-                .thenReturn(Optional.of(new TargetHistory()));
+        // February is a pause: previous end date untouched.
+        assertEquals(LocalDate.of(2026, 1, 31), previous.getValidTo());
+    }
+
+    @Test
+    void addWithoutRelinkRejectsOpenEndedPrevious() {
+        TargetHistory previous = history(1L, "2026-01-01", null);
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(previous));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> targetHistoryService.addTargetHistory(goalId, validFrom, null,
-                        new BigDecimal("7"), Period.WEEK));
-        assertTrue(ex.getMessage().contains("overlaps"));
-        verify(targetHistoryRepository, never()).save(any());
+                () -> targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 2, 1),
+                        null, new BigDecimal("7"), Period.WEEK, false));
+        assertTrue(ex.getMessage().contains("relinkPrevious"));
+        assertNull(previous.getValidTo());
     }
 
     @Test
-    void testUpdateTargetHistoryRejectsMoveIntoPreviousRange() {
-        Long goalId = 1L;
-        Long historyId = 2L;
+    void addWithoutRelinkRejectsOverlappingPrevious() {
+        TargetHistory previous = history(1L, "2026-01-01", "2026-02-15");
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(previous));
 
-        TargetHistory history = new TargetHistory();
-        history.setId(historyId);
-        history.setGoalId(goalId);
-        history.setValidFrom(LocalDate.of(2026, 1, 5));
-        when(targetHistoryRepository.findById(historyId)).thenReturn(Optional.of(history));
+        assertThrows(IllegalArgumentException.class,
+                () -> targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 2, 1),
+                        null, new BigDecimal("7"), Period.WEEK, false));
+    }
 
-        when(targetHistoryRepository.findOverlapping(goalId, LocalDate.of(2026, 1, 3), historyId))
-                .thenReturn(Optional.of(new TargetHistory()));
+    @Test
+    void addRejectsExplicitValidToOverlappingNext() {
+        TargetHistory next = history(2L, "2026-03-01", null);
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(next));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> targetHistoryService.updateTargetHistory(goalId, historyId, LocalDate.of(2026, 1, 3),
-                        null, new BigDecimal("5"), Period.WEEK));
+                () -> targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 2, 1),
+                        LocalDate.of(2026, 3, 15), new BigDecimal("7"), Period.WEEK, true));
         assertTrue(ex.getMessage().contains("overlaps"));
-        verify(targetHistoryRepository, never()).save(any());
     }
 
     @Test
-    void testUpdateTargetHistoryRelinksPreviousValidTo() {
-        Long goalId = 1L;
-        Long historyId = 3L;
+    void addCapsOpenEndedBeforeNext() {
+        TargetHistory next = history(2L, "2026-03-01", null);
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(next));
 
-        TargetHistory history = new TargetHistory();
-        history.setId(historyId);
-        history.setGoalId(goalId);
-        history.setValidFrom(LocalDate.of(2026, 1, 10));
-        when(targetHistoryRepository.findById(historyId)).thenReturn(Optional.of(history));
-        when(targetHistoryRepository.save(any(TargetHistory.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        TargetHistory result = targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 2, 1),
+                null, new BigDecimal("7"), Period.WEEK, true);
 
-        TargetHistory previous = new TargetHistory();
-        previous.setId(1L);
-        previous.setGoalId(goalId);
-        previous.setValidFrom(LocalDate.of(2026, 1, 5));
-        previous.setValidTo(LocalDate.of(2026, 1, 9));
-        when(targetHistoryRepository.findOverlapping(goalId, LocalDate.of(2026, 1, 15), historyId))
-                .thenReturn(Optional.empty());
-        when(targetHistoryRepository.findFirstByGoalIdAndValidFromGreaterThanOrderByValidFromAsc(goalId, LocalDate.of(2026, 1, 15)))
-                .thenReturn(Optional.empty());
-        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(goalId))
-                .thenReturn(java.util.List.of(previous, history));
-
-        targetHistoryService.updateTargetHistory(goalId, historyId, LocalDate.of(2026, 1, 15),
-                null, new BigDecimal("5"), Period.WEEK);
-
-        verify(targetHistoryRepository).saveAll(argThat((List<TargetHistory> list) -> {
-            TargetHistory prev = list.get(0);
-            TargetHistory hist = list.get(1);
-            return prev.getValidTo() != null && prev.getValidTo().equals(LocalDate.of(2026, 1, 14))
-                    && hist.getValidTo() == null;
-        }));
+        assertEquals(LocalDate.of(2026, 2, 28), result.getValidTo());
     }
 
     @Test
-    void testUpdateTargetHistoryRejectsStrictOverlap() {
-        Long goalId = 1L;
-        Long historyId = 3L;
+    void addAtExistingValidFromEditsInPlaceKeepingValidTo() {
+        TargetHistory existing = history(2L, "2026-01-05", "2026-01-31");
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(existing));
 
-        TargetHistory history = new TargetHistory();
-        history.setId(historyId);
-        history.setGoalId(goalId);
-        history.setValidFrom(LocalDate.of(2026, 1, 10));
-        when(targetHistoryRepository.findById(historyId)).thenReturn(Optional.of(history));
-        when(targetHistoryRepository.findOverlapping(goalId, LocalDate.of(2026, 1, 7), historyId))
-                .thenReturn(Optional.of(new TargetHistory()));
+        TargetHistory result = targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 1, 5),
+                null, new BigDecimal("7"), Period.WEEK, null);
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> targetHistoryService.updateTargetHistory(goalId, historyId, LocalDate.of(2026, 1, 7),
-                        null, new BigDecimal("5"), Period.WEEK));
-        assertTrue(ex.getMessage().contains("overlaps"));
-        verify(targetHistoryRepository, never()).save(any());
+        assertSame(existing, result);
+        assertEquals(new BigDecimal("7"), result.getTargetValue());
+        assertEquals(LocalDate.of(2026, 1, 31), result.getValidTo());
     }
 
     @Test
-    void testDeleteTargetHistoryResyncsToPreviousSegmentWhenOlderExists() {
-        Long goalId = 1L;
-        Long historyId = 2L;
+    void updatePreservesExplicitValidTo() {
+        TargetHistory h = history(3L, "2026-01-10", null);
+        when(targetHistoryRepository.findById(3L)).thenReturn(Optional.of(h));
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(h));
 
-        TargetHistory current = new TargetHistory();
-        current.setId(historyId);
-        current.setGoalId(goalId);
-        current.setTargetValue(new BigDecimal("5"));
-        current.setValidFrom(LocalDate.now(clock).minusDays(10));
-        current.setPeriod(Period.WEEK);
+        TargetHistory result = targetHistoryService.updateTargetHistory(1L, 3L,
+                LocalDate.of(2026, 1, 10), LocalDate.of(2026, 1, 31),
+                new BigDecimal("5"), Period.WEEK, false);
 
-        TargetHistory previous = new TargetHistory();
-        previous.setId(1L);
-        previous.setGoalId(goalId);
-        previous.setTargetValue(new BigDecimal("3"));
-        previous.setValidFrom(LocalDate.now(clock).minusDays(30));
-        previous.setPeriod(Period.MONTH);
+        // No blanket relink overwriting the explicit end date.
+        assertEquals(LocalDate.of(2026, 1, 31), result.getValidTo());
+    }
 
-        when(targetHistoryRepository.findById(historyId)).thenReturn(Optional.of(current));
-        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(goalId)).thenReturn(List.of(previous));
+    @Test
+    void updateWithRelinkEndsPreviousDayBefore() {
+        TargetHistory previous = history(1L, "2026-01-01", "2026-01-05");
+        TargetHistory h = history(3L, "2026-02-01", null);
+        when(targetHistoryRepository.findById(3L)).thenReturn(Optional.of(h));
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L))
+                .thenReturn(List.of(previous, h));
 
-        targetHistoryService.deleteTargetHistory(goalId, historyId);
+        targetHistoryService.updateTargetHistory(1L, 3L, LocalDate.of(2026, 2, 1),
+                null, new BigDecimal("5"), Period.WEEK, true);
+
+        assertEquals(LocalDate.of(2026, 1, 31), previous.getValidTo());
+    }
+
+    @Test
+    void updateWithoutRelinkKeepsPauseGap() {
+        TargetHistory previous = history(1L, "2026-01-01", "2026-01-05");
+        TargetHistory h = history(3L, "2026-02-01", null);
+        when(targetHistoryRepository.findById(3L)).thenReturn(Optional.of(h));
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L))
+                .thenReturn(List.of(previous, h));
+
+        targetHistoryService.updateTargetHistory(1L, 3L, LocalDate.of(2026, 2, 1),
+                null, new BigDecimal("5"), Period.WEEK, false);
+
+        assertEquals(LocalDate.of(2026, 1, 5), previous.getValidTo());
+    }
+
+    @Test
+    void updateRejectsOverlapBothSides() {
+        TargetHistory previous = history(1L, "2026-01-01", "2026-01-31");
+        TargetHistory h = history(3L, "2026-02-01", "2026-02-28");
+        TargetHistory next = history(4L, "2026-03-01", null);
+        when(targetHistoryRepository.findById(3L)).thenReturn(Optional.of(h));
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L))
+                .thenReturn(List.of(previous, h, next));
+
+        // Moving into the previous range without relink.
+        assertThrows(IllegalArgumentException.class,
+                () -> targetHistoryService.updateTargetHistory(1L, 3L, LocalDate.of(2026, 1, 15),
+                        LocalDate.of(2026, 2, 28), new BigDecimal("5"), Period.WEEK, false));
+        // Extending validTo into the next record.
+        assertThrows(IllegalArgumentException.class,
+                () -> targetHistoryService.updateTargetHistory(1L, 3L, LocalDate.of(2026, 2, 1),
+                        LocalDate.of(2026, 3, 15), new BigDecimal("5"), Period.WEEK, false));
+        // Same validFrom as another record.
+        assertThrows(IllegalArgumentException.class,
+                () -> targetHistoryService.updateTargetHistory(1L, 3L, LocalDate.of(2026, 3, 1),
+                        null, new BigDecimal("5"), Period.WEEK, true));
+    }
+
+    @Test
+    void deleteLeavesGapWithoutRelinkingNeighbours() {
+        TargetHistory previous = history(1L, "2026-01-01", "2026-01-31");
+        TargetHistory current = history(2L, "2026-02-01", "2026-02-28");
+        when(targetHistoryRepository.findById(2L)).thenReturn(Optional.of(current));
+
+        targetHistoryService.deleteTargetHistory(1L, 2L);
 
         verify(targetHistoryRepository).delete(current);
-        verify(targetHistoryRepository).saveAll(argThat((List<TargetHistory> list) -> {
-            TargetHistory prev = list.getFirst();
-            return prev.getValidTo() == null;
-        }));
+        verify(targetHistoryRepository, never()).save(any());
+        verify(targetHistoryRepository, never()).saveAll(any());
+        assertEquals(LocalDate.of(2026, 1, 31), previous.getValidTo());
+    }
+
+    @Test
+    void effectiveTargetIsNullDuringPauseAndAfterEnd() {
+        TargetHistory ended = history(1L, "2026-01-01", "2026-01-31");
+        when(targetHistoryRepository.findFirstByGoalIdAndValidFromLessThanEqualOrderByValidFromDesc(
+                1L, LocalDate.of(2026, 1, 15))).thenReturn(Optional.of(ended));
+        when(targetHistoryRepository.findFirstByGoalIdAndValidFromLessThanEqualOrderByValidFromDesc(
+                1L, LocalDate.of(2026, 2, 15))).thenReturn(Optional.of(ended));
+        when(targetHistoryRepository.findFirstByGoalIdAndValidFromLessThanEqualOrderByValidFromDesc(
+                1L, LocalDate.of(2025, 12, 15))).thenReturn(Optional.empty());
+
+        assertEquals(new BigDecimal("5"),
+                targetHistoryService.getEffectiveTarget(1L, LocalDate.of(2026, 1, 15)));
+        assertNull(targetHistoryService.getEffectiveTarget(1L, LocalDate.of(2026, 2, 15)));
+        assertNull(targetHistoryService.getEffectiveTarget(1L, LocalDate.of(2025, 12, 15)));
     }
 }

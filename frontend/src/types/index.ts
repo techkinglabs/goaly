@@ -26,7 +26,10 @@ export interface Goal {
   id: number;
   name: string;
   unit: string;
+  /** Derived: manualActive AND a target covering today. Display/filter state. */
   active: boolean;
+  /** Stored manual switch; edit forms must seed from this, not from derived active. */
+  manualActive?: boolean;
   description?: string;
   targetHistory?: TargetHistoryEntry[];
 }
@@ -36,7 +39,8 @@ export interface DailyEntry {
   goalId: number;
   entryDate: ISODateString;
   actualValue: number;
-  targetValue: number;
+  /** Snapshot of the effective target; null for entries recorded during a pause (no target in effect). */
+  targetValue: number | null;
   note?: string | null;
   sourceEntryId?: number | null;
   activityMappingId?: number | null;
@@ -89,7 +93,7 @@ export interface DailyEntryPayload {
   goalId: number;
   entryDate: ISODateString;
   actualValue: number;
-  targetValue?: number;
+  targetValue?: number | null;
   note?: string | null;
   countTowardTarget?: boolean;
 }

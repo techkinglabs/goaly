@@ -15,6 +15,7 @@ interface TargetHistoryInput {
   validTo?: string | null;
   targetValue: number;
   period: GoalPeriod;
+  relinkPrevious?: boolean;
 }
 
 interface GoalTargetHistoryProps {
@@ -30,9 +31,16 @@ interface FormState {
   validTo: string;
   targetValue: string;
   period: GoalPeriod;
+  relinkPrevious: boolean;
 }
 
-const EMPTY_FORM: FormState = { validFrom: '', validTo: '', targetValue: '', period: 'WEEK' };
+const EMPTY_FORM: FormState = {
+  validFrom: '',
+  validTo: '',
+  targetValue: '',
+  period: 'WEEK',
+  relinkPrevious: true,
+};
 
 const GoalTargetHistory: React.FC<GoalTargetHistoryProps> = ({
   goal,
@@ -84,6 +92,7 @@ const GoalTargetHistory: React.FC<GoalTargetHistoryProps> = ({
       validTo: entry.validTo ?? '',
         targetValue: String(entry.targetValue),
       period: entry.period ?? 'WEEK',
+      relinkPrevious: true,
     });
     setEditErrors({});
   }, []);
@@ -223,6 +232,18 @@ const GoalTargetHistory: React.FC<GoalTargetHistoryProps> = ({
             </p>
           ) : null}
 
+          <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-[var(--text-secondary)]">
+            <input
+              type="checkbox"
+              checked={addForm.relinkPrevious}
+              onChange={(event) =>
+                setAddForm((previous) => ({ ...previous, relinkPrevious: event.target.checked }))
+              }
+              className="rounded accent-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]"
+            />
+            End previous target the day before this one starts
+          </label>
+
           <div className="mt-3 flex items-center gap-2">
             <button type="submit" className="btn btn-success" disabled={isMutating}>
               Save Change
@@ -232,7 +253,9 @@ const GoalTargetHistory: React.FC<GoalTargetHistoryProps> = ({
             </button>
           </div>
           <p className="mt-2 text-xs text-[var(--text-muted)]">
-            If Valid To is left empty, the new value stays active forever (until the next change).
+            Valid To empty means open-ended. Setting Valid To ends or pauses the goal after that
+            date — it then shows as inactive until a new target starts. Uncheck the box above to
+            keep a pause gap between the previous target's Valid To and this target's start.
           </p>
         </form>
       ) : null}
@@ -281,6 +304,20 @@ const GoalTargetHistory: React.FC<GoalTargetHistoryProps> = ({
                           className="mb-0 w-full"
                           invalid={Boolean(editErrors.validTo)}
                         />
+                        <label className="mt-1 flex cursor-pointer items-center gap-1 text-xs text-[var(--text-secondary)]">
+                          <input
+                            type="checkbox"
+                            checked={editForm.relinkPrevious}
+                            onChange={(event) =>
+                              setEditForm((previous) => ({
+                                ...previous,
+                                relinkPrevious: event.target.checked,
+                              }))
+                            }
+                            className="rounded accent-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]"
+                          />
+                          End previous target the day before this one starts
+                        </label>
                       </td>
                       <td className="whitespace-nowrap p-1 text-sm">
                         <div className="flex gap-1">

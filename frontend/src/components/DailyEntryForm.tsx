@@ -198,13 +198,15 @@ const DailyEntryForm: React.FC<DailyEntryFormProps> = ({
           <input
             id="entry-target-value"
             type="number"
-            value={entry.targetValue}
+            value={entry.targetValue ?? ''}
             readOnly
             disabled
             className="form-input cursor-not-allowed opacity-70"
           />
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Derived from the goal target for this date.
+            {entry.targetValue == null
+              ? 'No target was in effect on this date (goal paused).'
+              : 'Derived from the goal target for this date.'}
           </p>
         </div>
       ) : null}

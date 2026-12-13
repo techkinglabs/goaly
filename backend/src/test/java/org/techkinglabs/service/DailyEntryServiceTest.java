@@ -68,6 +68,26 @@ class DailyEntryServiceTest {
     }
 
     @Test
+    void testCreateDailyEntryDuringPauseHasNullSnapshot() {
+        DailyEntry entry = new DailyEntry();
+        entry.setGoalId(1L);
+        entry.setEntryDate(LocalDate.of(2026, 1, 1));
+        entry.setActualValue(new BigDecimal("5"));
+        entry.setTargetValue(new BigDecimal("8"));
+
+        // No target covers the date (pause): snapshot must be null,
+        // the entry is still accepted.
+        when(targetHistoryService.getEffectiveTarget(1L, entry.getEntryDate())).thenReturn(null);
+        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
+        when(dailyEntryRepository.save(entry)).thenReturn(entry);
+
+        DailyEntry result = dailyEntryService.createDailyEntry(entry);
+
+        assertNull(result.getTargetValue());
+        verify(dailyEntryRepository).save(entry);
+    }
+
+    @Test
     void testUpdateDailyEntryAllowsSameDateForDifferentEntry() {
         // Two entries share the same (goal, date) but have different ids. Asking
         // service to "update" id 2 must return 404 because id 2 doesn't exist —

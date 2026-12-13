@@ -6,11 +6,23 @@ import org.techkinglabs.dto.GoalRequest;
 import org.techkinglabs.dto.TargetHistoryResponse;
 import org.techkinglabs.entity.Goal;
 import org.techkinglabs.entity.TargetHistory;
+import org.techkinglabs.service.TargetHistoryService;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
 
 public class GoalMapper {
-    public static GoalResponse toResponse(Goal goal, List<TargetHistory> targetHistory) {
+    /**
+     * {@code active} in the response is derived: the manual flag AND a
+     * target covering {@code today}. A goal whose last target ended
+     * (explicit validTo in the past, no successor) or that is in a
+     * pause gap therefore shows as inactive, and adding a target
+     * covering today reactivates it. A target starting tomorrow does
+     * not make the goal active today. {@code manualActive} carries the
+     * stored flag itself, so edit forms can seed the manual switch
+     * without archiving a merely paused goal on save.
+     */
+    public static GoalResponse toResponse(Goal goal, List<TargetHistory> targetHistory, LocalDate today) {
         if (goal == null) return null;
         List<TargetHistoryResponse> history = List.of();
         if (targetHistory != null) {
@@ -22,6 +34,7 @@ public class GoalMapper {
             goal.getId(),
             goal.getName(),
             goal.getUnit(),
+            goal.isActive() && TargetHistoryService.coversDate(targetHistory, today),
             goal.isActive(),
             goal.getDescription(),
             history

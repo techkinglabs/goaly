@@ -36,7 +36,9 @@ function buildInitialValues(goal?: Goal): GoalFormValues {
     unit: isPredefined ? goal.unit : '',
     customUnit: isPredefined ? '' : goal.unit,
     isCustomUnit: !isPredefined,
-    active: goal.active,
+    // Seed from the stored manual switch: goal.active is derived and is
+    // false for a paused goal, which would archive it on save.
+    active: goal.manualActive ?? goal.active,
     description: goal.description ?? '',
     targetValue: '',
     period: 'WEEK' as GoalPeriod,
@@ -183,6 +185,10 @@ const GoalForm: React.FC<GoalFormProps> = ({
           />
           <span className="text-sm text-[var(--text-secondary)]">Active Goal</span>
         </label>
+        <p className="mt-1 text-xs text-[var(--text-muted)]">
+          Manual switch: unchecking archives the goal. A goal also shows as inactive while its
+          target is paused or ended (Valid To in the past), even when this stays checked.
+        </p>
       </div>
 
       <div className="mb-4">
