@@ -13,7 +13,11 @@ public class DailyEntryMapper {
             entry.getEntryDate(),
             entry.getActualValue(),
             entry.getTargetValue(),
-            entry.getNote()
+            entry.getNote(),
+            entry.getCountTowardTarget(),
+            entry.getSourceEntryId(),
+            entry.getActivityMappingId(),
+            entry.isGenerated()
         );
     }
 
@@ -24,6 +28,10 @@ public class DailyEntryMapper {
         entry.setEntryDate(request.entryDate());
         entry.setActualValue(request.actualValue());
         entry.setNote(request.note());
+        // sourceEntryId / activityMappingId are server-side projection
+        // links; a client can never set them. countTowardTarget is not
+        // copied either: the service receives it separately and the
+        // mapping projection persists the resolved choice.
         return entry;
     }
 

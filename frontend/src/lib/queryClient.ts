@@ -16,6 +16,10 @@ export const queryKeys = {
     weeklySummary: (goalId: number, weekFrom: string) =>
       ['entries', 'weekly-summary', goalId, weekFrom] as const,
   },
+  activityMappings: {
+    all: ['activity-mappings'] as const,
+    list: () => ['activity-mappings', 'list'] as const,
+  },
   chart: {
     all: ['chart'] as const,
     data: (range: string, anchor: string) => ['chart', 'data', range, anchor] as const,

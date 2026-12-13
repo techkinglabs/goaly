@@ -47,7 +47,7 @@ class DailyEntryControllerValidationTest {
     void createDailyEntryShouldReturn201Created() throws Exception {
         DailyEntry dailyEntry = createDailyEntry();
 
-        when(dailyEntryService.createDailyEntry(any(DailyEntry.class)))
+        when(dailyEntryService.createDailyEntry(any(DailyEntry.class), isNull()))
                 .thenReturn(dailyEntry);
 
         String validJson = """
@@ -68,7 +68,7 @@ class DailyEntryControllerValidationTest {
 
         verify(dailyEntryService)
                 .createDailyEntry(argThat(e ->
-                        e.getActualValue().equals(BigDecimal.ONE)));
+                        e.getActualValue().equals(BigDecimal.ONE)), isNull());
 
         assertThat(result.getResponse().getStatus()).isEqualTo(201);
     }
@@ -94,7 +94,7 @@ class DailyEntryControllerValidationTest {
 
     @Test
     void createDailyEntryShouldReturn404WhenGoalDoesNotExist() throws Exception {
-        when(dailyEntryService.createDailyEntry(any(DailyEntry.class)))
+        when(dailyEntryService.createDailyEntry(any(DailyEntry.class), isNull()))
                 .thenThrow(new ResourceNotFoundException("Goal not found"));
 
         String json = """
@@ -111,7 +111,7 @@ class DailyEntryControllerValidationTest {
                 .andExpect(status().isNotFound());
 
         verify(dailyEntryService)
-                .createDailyEntry(any(DailyEntry.class));
+                .createDailyEntry(any(DailyEntry.class), isNull());
     }
 
     @Test
@@ -121,7 +121,7 @@ class DailyEntryControllerValidationTest {
         when(dailyEntryService.getEntryById(1L))
                 .thenReturn(Optional.of(dailyEntry));
 
-        when(dailyEntryService.updateDailyEntry(eq(1L), any(DailyEntry.class)))
+        when(dailyEntryService.updateDailyEntry(eq(1L), any(DailyEntry.class), isNull()))
                 .thenThrow(new ResourceNotFoundException("Goal not found"));
 
         String json = """
@@ -186,7 +186,7 @@ class DailyEntryControllerValidationTest {
         updatedEntry.setActualValue(BigDecimal.TEN);
         updatedEntry.setNote("updated note");
 
-        when(dailyEntryService.updateDailyEntry(eq(1L), any(DailyEntry.class)))
+        when(dailyEntryService.updateDailyEntry(eq(1L), any(DailyEntry.class), isNull()))
                 .thenReturn(updatedEntry);
 
         String updateJson = """
@@ -206,7 +206,7 @@ class DailyEntryControllerValidationTest {
                 .andExpect(jsonPath("$.note").value("updated note"))
                 .andExpect(jsonPath("$.actualValue").value(10));
 
-        verify(dailyEntryService).updateDailyEntry(eq(1L), any(DailyEntry.class));
+        verify(dailyEntryService).updateDailyEntry(eq(1L), any(DailyEntry.class), isNull());
     }
 
     @Test

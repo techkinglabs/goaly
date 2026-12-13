@@ -33,7 +33,15 @@ const EntryRow = React.memo<EntryRowProps>(
 
     return (
       <tr className={isDeleting ? 'opacity-50' : undefined}>
-        <td className="whitespace-nowrap">{goalName}</td>
+        <td>
+          <span className="whitespace-nowrap">{goalName}</span>
+          {entry.generated ? (
+            <span className="badge badge-info ml-2">Calculated</span>
+          ) : null}
+          {entry.note ? (
+            <div className="text-xs text-[var(--text-muted)]">{entry.note}</div>
+          ) : null}
+        </td>
         <td className="whitespace-nowrap">{formatDate(entry.entryDate)}</td>
         <td className="whitespace-nowrap">{formatNumber(entry.actualValue)}</td>
         <td className="whitespace-nowrap">{formatNumber(entry.targetValue)}</td>
@@ -55,7 +63,7 @@ const EntryRow = React.memo<EntryRowProps>(
           </div>
         </td>
         <td className="whitespace-nowrap text-sm font-medium">
-          {onEdit ? (
+          {entry.generated ? null : onEdit ? (
             <button
               type="button"
               onClick={handleEdit}
@@ -66,7 +74,7 @@ const EntryRow = React.memo<EntryRowProps>(
               <Pencil size={18} />
             </button>
           ) : null}
-          {onDelete ? (
+          {entry.generated ? null : onDelete ? (
             <button
               type="button"
               onClick={handleDelete}

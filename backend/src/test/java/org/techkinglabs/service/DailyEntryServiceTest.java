@@ -33,6 +33,9 @@ class DailyEntryServiceTest {
     private TargetHistoryService targetHistoryService;
 
     @Mock
+    private ActivityMappingService activityMappingService;
+
+    @Mock
     private Clock clock;
 
     @InjectMocks
@@ -159,7 +162,7 @@ class DailyEntryServiceTest {
         Clock bratislavaClock = Clock.fixed(
                 Instant.parse("2026-01-01T23:30:00Z"), ZoneId.of("Europe/Bratislava"));
         DailyEntryService service = new DailyEntryService(
-                dailyEntryRepository, goalRepository, bratislavaClock, targetHistoryService);
+                dailyEntryRepository, goalRepository, bratislavaClock, targetHistoryService, activityMappingService);
 
         DailyEntry entry = new DailyEntry();
         entry.setGoalId(1L);
@@ -195,5 +198,55 @@ class DailyEntryServiceTest {
         assertThrows(IllegalArgumentException.class,
                 () -> dailyEntryService.getEntriesPage(null,
                         LocalDate.of(2026, 1, 2), LocalDate.of(2026, 1, 1), 0, 20, "entryDate", false));
+    }
+
+    @Test
+    void testGeneratedEntryCannotBeEditedOrDeletedDirectly() {
+        DailyEntry generated = new DailyEntry();
+        generated.setId(9L);
+        generated.setGoalId(2L);
+        generated.setEntryDate(LocalDate.of(2026, 1, 1));
+        generated.setSourceEntryId(5L);
+        generated.setActivityMappingId(3L);
+
+        DailyEntry updates = new DailyEntry();
+        updates.setGoalId(2L);
+        updates.setEntryDate(LocalDate.of(2026, 1, 1));
+        updates.setActualValue(new BigDecimal("10"));
+
+        when(dailyEntryRepository.findById(9L)).thenReturn(Optional.of(generated));
+
+        IllegalArgumentException edit = assertThrows(IllegalArgumentException.class,
+                () -> dailyEntryService.updateDailyEntry(9L, updates));
+        assertTrue(edit.getMessage().contains("edit the source entry"));
+        assertThrows(IllegalArgumentException.class,
+                () -> dailyEntryService.deleteDailyEntry(9L));
+        verify(dailyEntryRepository, never()).delete(any(DailyEntry.class));
+    }
+
+    @Test
+    void testCreateUpdateDeleteDelegateProjection() {
+        DailyEntry entry = new DailyEntry();
+        entry.setId(5L);
+        entry.setGoalId(1L);
+        entry.setEntryDate(LocalDate.of(2026, 1, 1));
+        entry.setActualValue(new BigDecimal("300"));
+        entry.setNote("30 min");
+
+        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
+        when(targetHistoryService.getEffectiveTarget(1L, entry.getEntryDate())).thenReturn(new BigDecimal("9"));
+        when(dailyEntryRepository.save(entry)).thenReturn(entry);
+        when(dailyEntryRepository.findById(5L)).thenReturn(Optional.of(entry));
+
+        dailyEntryService.createDailyEntry(entry, null);
+        verify(activityMappingService).onEntryCreated(entry, null);
+
+        dailyEntryService.updateDailyEntry(5L, entry, false);
+        verify(activityMappingService).onEntryUpdated(entry, false);
+        assertEquals("30 min", entry.getNote());
+
+        dailyEntryService.deleteDailyEntry(5L);
+        verify(activityMappingService).onEntryDeleted(entry);
+        verify(dailyEntryRepository).delete(entry);
     }
 }

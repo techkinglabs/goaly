@@ -77,13 +77,14 @@ public class DailyEntryController {
     @PostMapping
     public ResponseEntity<DailyEntryResponse> createEntry(@Valid @RequestBody DailyEntryRequest request) {
         DailyEntry entry = DailyEntryMapper.toEntity(request);
-        DailyEntry createdEntry = dailyEntryService.createDailyEntry(entry);
+        DailyEntry createdEntry = dailyEntryService.createDailyEntry(entry, request.countTowardTarget());
         return ResponseEntity.status(201).body(DailyEntryMapper.toResponse(createdEntry));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<DailyEntryResponse> updateEntry(@PathVariable Long id, @Valid @RequestBody DailyEntryRequest request) {
-        DailyEntry updatedEntry = dailyEntryService.updateDailyEntry(id, DailyEntryMapper.toEntity(request));
+        DailyEntry updatedEntry = dailyEntryService.updateDailyEntry(
+                id, DailyEntryMapper.toEntity(request), request.countTowardTarget());
         return ResponseEntity.ok(DailyEntryMapper.toResponse(updatedEntry));
     }
 

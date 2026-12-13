@@ -38,6 +38,31 @@ export interface DailyEntry {
   actualValue: number;
   targetValue: number;
   note?: string | null;
+  sourceEntryId?: number | null;
+  activityMappingId?: number | null;
+  generated?: boolean;
+  /** Persisted opt-out: false means this entry must not count toward the mapped target goal. */
+  countTowardTarget?: boolean | null;
+}
+
+/** Conversion rule: source-goal entries (in the source goal's unit) also count toward the target goal. */
+export interface ActivityMapping {
+  id: number;
+  sourceGoalId: number;
+  targetGoalId: number;
+  coefficient: number;
+  validFrom: ISODateString;
+  enabled: boolean;
+  generatedCount?: number;
+}
+
+export interface ActivityMappingPayload {
+  sourceGoalId: number;
+  targetGoalId: number;
+  coefficient: number;
+  validFrom: ISODateString;
+  enabled: boolean;
+  applyToExisting: boolean;
 }
 
 export interface ChartDataPoint {
@@ -66,6 +91,7 @@ export interface DailyEntryPayload {
   actualValue: number;
   targetValue?: number;
   note?: string | null;
+  countTowardTarget?: boolean;
 }
 
 export const CHART_RANGE_LABELS: Record<ChartRange, string> = {

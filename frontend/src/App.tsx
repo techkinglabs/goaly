@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import AppFooter from './components/layout/AppFooter';
 import AppHeader from './components/layout/AppHeader';
 import AppNav, { type TabId } from './components/layout/AppNav';
+import ActivityConfigurationView from './components/views/ActivityConfigurationView';
 import ChartsView from './components/views/ChartsView';
 import EntriesView from './components/views/EntriesView';
 import GoalsView from './components/views/GoalsView';
@@ -198,6 +199,10 @@ const App: React.FC = () => {
                  deletingEntryId={deletingEntryId}
                />
              ) : null}
+
+              {activeTab === 'activity-configuration' ? (
+                <ActivityConfigurationView goals={allGoals} />
+              ) : null}
 
               {activeTab === 'charts' ? (
                 <ChartsView

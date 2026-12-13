@@ -18,12 +18,14 @@ public class GoalService {
     private final GoalRepository goalRepository;
     private final DailyEntryService dailyEntryService;
     private final TargetHistoryService targetHistoryService;
+    private final ActivityMappingService activityMappingService;
     private final Clock clock;
 
-    public GoalService(GoalRepository goalRepository, DailyEntryService dailyEntryService, TargetHistoryService targetHistoryService, Clock clock) {
+    public GoalService(GoalRepository goalRepository, DailyEntryService dailyEntryService, TargetHistoryService targetHistoryService, ActivityMappingService activityMappingService, Clock clock) {
         this.goalRepository = goalRepository;
         this.dailyEntryService = dailyEntryService;
         this.targetHistoryService = targetHistoryService;
+        this.activityMappingService = activityMappingService;
         this.clock = clock;
     }
 
@@ -83,6 +85,9 @@ public class GoalService {
         Goal goal = goalRepository.findById(id)
                 .orElseThrow(() -> new GoalNotFoundException(id));
 
+        // Mappings first: they own generated entries in other goals
+        // (when this goal is the source) and reference this goal.
+        activityMappingService.deleteMappingsForGoal(id);
         dailyEntryService.deleteDailyEntriesByGoalId(id);
         targetHistoryService.deleteAllTargetHistoryByGoalId(id);
 

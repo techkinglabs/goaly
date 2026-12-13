@@ -73,6 +73,7 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
             entryDate: values.entryDate,
             actualValue: values.actualValue,
             note: values.note,
+            countTowardTarget: values.countTowardTarget,
           }),
         { errorMessage: 'Failed to create entry' }
       ),
@@ -89,6 +90,7 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
              actualValue: values.actualValue,
              targetValue: entry.targetValue,
              note: values.note,
+             countTowardTarget: values.countTowardTarget,
            }),
          { errorMessage: 'Failed to update entry' }
        ),

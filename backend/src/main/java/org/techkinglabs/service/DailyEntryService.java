@@ -30,12 +30,14 @@ public class DailyEntryService {
     private final GoalRepository goalRepository;
     private final Clock clock;
     private final TargetHistoryService targetHistoryService;
+    private final ActivityMappingService activityMappingService;
 
-    public DailyEntryService(DailyEntryRepository dailyEntryRepository, GoalRepository goalRepository, Clock clock, TargetHistoryService targetHistoryService) {
+    public DailyEntryService(DailyEntryRepository dailyEntryRepository, GoalRepository goalRepository, Clock clock, TargetHistoryService targetHistoryService, ActivityMappingService activityMappingService) {
         this.dailyEntryRepository = dailyEntryRepository;
         this.goalRepository = goalRepository;
         this.clock = clock;
         this.targetHistoryService = targetHistoryService;
+        this.activityMappingService = activityMappingService;
     }
 
     private static final Set<String> SORTABLE_FIELDS =
@@ -96,6 +98,11 @@ public class DailyEntryService {
 
     @Transactional
     public DailyEntry createDailyEntry(DailyEntry entry) {
+        return createDailyEntry(entry, null);
+    }
+
+    @Transactional
+    public DailyEntry createDailyEntry(DailyEntry entry, Boolean countTowardTarget) {
         if (entry.getEntryDate().isAfter(LocalDate.now(clock))) {
             throw new IllegalArgumentException("Entry date must not be in the future");
         }
@@ -103,16 +110,37 @@ public class DailyEntryService {
         checkIfGoalExists(goalId);
         BigDecimal effectiveTarget = targetHistoryService.getEffectiveTarget(goalId, entry.getEntryDate());
         entry.setTargetValue(effectiveTarget);
+        // Projection links are server-side only. The persisted
+        // count-toward-target choice is resolved by the projection
+        // below from the explicit request value, never taken as-is
+        // from the incoming entity.
+        entry.setSourceEntryId(null);
+        entry.setActivityMappingId(null);
+        entry.setCountTowardTarget(null);
 
-        return dailyEntryRepository.save(entry);
+        DailyEntry saved = dailyEntryRepository.save(entry);
+        // Same transaction: if the entry cannot be projected (missing
+        // input metric), the whole create rolls back.
+        activityMappingService.onEntryCreated(saved, countTowardTarget);
+        return saved;
     }
 
     @Transactional
     public void deleteDailyEntry(Long id) {
         DailyEntry entry = dailyEntryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Daily entry not found with id: " + id));
+        rejectGenerated(entry, "deleted");
 
+        activityMappingService.onEntryDeleted(entry);
         dailyEntryRepository.delete(entry);
+    }
+
+    private void rejectGenerated(DailyEntry entry, String action) {
+        if (entry.isGenerated()) {
+            throw new IllegalArgumentException(
+                    "This entry was calculated from another goal and cannot be " + action
+                            + " directly; edit the source entry instead");
+        }
     }
 
     private void checkIfGoalExists(Long goalId) {
@@ -127,8 +155,14 @@ public class DailyEntryService {
 
     @Transactional
     public DailyEntry updateDailyEntry(Long id, DailyEntry updates) {
+        return updateDailyEntry(id, updates, null);
+    }
+
+    @Transactional
+    public DailyEntry updateDailyEntry(Long id, DailyEntry updates, Boolean countTowardTarget) {
         DailyEntry existing = dailyEntryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Daily entry not found with id: " + id));
+        rejectGenerated(existing, "edited");
 
         LocalDate today = LocalDate.now(clock);
         if (updates.getEntryDate().isAfter(today)) {
@@ -149,6 +183,10 @@ public class DailyEntryService {
         existing.setTargetValue(
                 targetHistoryService.getEffectiveTarget(existing.getGoalId(), updates.getEntryDate()));
 
-        return dailyEntryRepository.save(existing);
+        DailyEntry saved = dailyEntryRepository.save(existing);
+        // Same transaction: a projection failure (missing input metric)
+        // rolls the update back too.
+        activityMappingService.onEntryUpdated(saved, countTowardTarget);
+        return saved;
     }
 }

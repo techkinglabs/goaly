@@ -15,6 +15,15 @@ shown per week, month and year.
   target changes, past periods keep the target that was effective then.
 - Multiple daily entries per goal and day (morning walk + evening skating
   are two entries, summed by the chart).
+- Activity mappings: entries of a source goal (Ice Skating) automatically
+  count toward an aggregate target goal (Physical Activity) through a
+  generated, linked entry: the source entry's value (in the source
+  goal's unit) times a coefficient that has history; a second metric
+  lives only in the entry note. One aggregate
+  target per source, no chaining; generated entries are edited through
+  their source entry, never directly. Counting can be switched off per
+  entry (`countTowardTarget: false`); the opt-out is stored on the
+  entry, so backfilling or re-enabling a mapping never resurrects it.
 - Cumulative progress chart with ideal-path and target lines; the
   denominator is fixed per period, so the percentage never falls.
 - Server-side pagination, filtering and sorting of entries — the client
@@ -125,6 +134,14 @@ npm run dev
 - `GET /api/entries/totals?weekFrom=` — all-time and current-week sums per goal
 - `GET /api/entries/summary?goalId&from&to` — sum for one goal and range
 - `POST /api/entries`, `PUT /api/entries/{id}`, `DELETE /api/entries/{id}`
+  — entries may carry `countTowardTarget`;
+  responses include the persisted `countTowardTarget` choice plus
+  `generated`, `sourceEntryId` and `activityMappingId`
+- `GET /api/activity-mappings`, `POST /api/activity-mappings`,
+  `PUT/DELETE /api/activity-mappings/{id}` — activity configuration:
+  `sourceGoalId`, `targetGoalId`, `coefficient`, `validFrom`,
+  `enabled`, `applyToExisting`; responses report the latest coefficient
+  and `generatedCount`
 - `GET /api/chart/data` — cumulative chart series per goal and range
 
 ## Authentication

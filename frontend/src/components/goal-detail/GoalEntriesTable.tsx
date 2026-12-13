@@ -1,5 +1,8 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import { useActivityMappings } from '../../hooks/useActivityMappings';
+import { useGoals } from '../../hooks/useGoals';
 import type { DailyEntry, Goal } from '../../types';
+import { convertedValue, enabledMappingForGoal } from '../../utils/activity';
 import { derivePeriodEquivalents, effectiveHistoryEntry } from '../../utils/goalMath';
 import { formatNumber } from '../../utils/format';
 import { formatDate, todayISO } from '../../utils/date';
@@ -14,6 +17,7 @@ export interface InlineEntryValues {
   entryDate: string;
   actualValue: number;
   note: string | null;
+  countTowardTarget?: boolean;
 }
 
 interface GoalEntriesTableProps {
@@ -39,9 +43,15 @@ interface RowForm {
   entryDate: string;
   value: string;
   note: string;
+  countTowardTarget: boolean;
 }
 
-const emptyRow = (): RowForm => ({ entryDate: todayISO(), value: '', note: '' });
+const emptyRow = (): RowForm => ({
+  entryDate: todayISO(),
+  value: '',
+  note: '',
+  countTowardTarget: true,
+});
 
 /**
  * Keyboard affordance for the inline rows: Enter commits, Escape cancels.
@@ -92,6 +102,22 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
   // The server returns the page newest first; no client sorting.
   const recentEntries = entries;
 
+  const { mappings } = useActivityMappings();
+  const { goals: allGoals } = useGoals('all');
+  const mapping = useMemo(() => enabledMappingForGoal(mappings, goal.id), [mappings, goal.id]);
+  const targetGoal = useMemo(
+    () => allGoals.find((candidate) => candidate.id === mapping?.targetGoalId),
+    [allGoals, mapping]
+  );
+  const targetGoalName = targetGoal?.name;
+  const previewLabel = (form: RowForm): string | null => {
+    if (!mapping || !form.countTowardTarget || !form.value.trim()) return null;
+    const converted = convertedValue(mapping, Number(form.value));
+    return converted == null
+      ? null
+      : `= ${formatNumber(converted)}${targetGoal ? ` ${targetGoal.unit}` : ''}`;
+  };
+
   const startAdd = useCallback(() => {
     setAddForm(emptyRow());
     setAddErrors({});
@@ -116,10 +142,17 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
     setAddErrors({});
     // Close only on success; runAction resolves undefined on failure, so
     // typed values survive a server error.
-    void Promise.resolve(onCreate(result.data)).then((created) => {
+    void Promise.resolve(
+      onCreate({
+        ...result.data,
+        ...(mapping
+          ? { countTowardTarget: addForm.countTowardTarget }
+          : {}),
+      })
+    ).then((created) => {
       if (created !== undefined) setIsAdding(false);
     });
-  }, [addForm, onCreate]);
+  }, [addForm, onCreate, mapping]);
 
   const startEdit = useCallback((entry: DailyEntry) => {
     setEditingId(entry.id);
@@ -127,6 +160,7 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
       entryDate: entry.entryDate,
       value: String(entry.actualValue),
       note: entry.note ?? '',
+      countTowardTarget: entry.countTowardTarget ?? true,
     });
     setEditErrors({});
   }, []);
@@ -148,11 +182,16 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
         return;
       }
       setEditErrors({});
-      void Promise.resolve(onUpdate?.(entry, result.data)).then((updated) => {
+      void Promise.resolve(
+        onUpdate?.(entry, {
+          ...result.data,
+          ...(mapping ? { countTowardTarget: editForm.countTowardTarget } : {}),
+        })
+      ).then((updated) => {
         if (updated !== undefined) setEditingId(null);
       });
     },
-    [editForm, onUpdate]
+    [editForm, onUpdate, mapping]
   );
 
   const addRowKeyDown = useRowKeyDown(commitAdd, cancelAdd);
@@ -243,6 +282,33 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
                     placeholder="Add a note…"
                     aria-label="Note"
                   />
+                  {mapping ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1 text-xs text-[var(--text-secondary)]">
+                        <input
+                          type="checkbox"
+                          checked={addForm.countTowardTarget}
+                          onChange={(event) =>
+                            setAddForm((previous) => ({
+                              ...previous,
+                              countTowardTarget: event.target.checked,
+                            }))
+                          }
+                        />
+                        Count toward {targetGoalName ?? 'target goal'}
+                      </label>
+                      {previewLabel(editForm) ? (
+                        <span className="text-xs text-[var(--text-muted)]">
+                          {previewLabel(editForm)}
+                        </span>
+                      ) : null}
+                      {previewLabel(addForm) ? (
+                        <span className="text-xs text-[var(--text-muted)]">
+                          {previewLabel(addForm)}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </td>
                 <td className="p-2 align-top text-sm">
                   <FieldError message={addError} />
@@ -332,6 +398,23 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
                         placeholder="Add a note…"
                         aria-label="Note"
                       />
+                  {mapping ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1 text-xs text-[var(--text-secondary)]">
+                        <input
+                          type="checkbox"
+                          checked={editForm.countTowardTarget}
+                          onChange={(event) =>
+                            setEditForm((previous) => ({
+                              ...previous,
+                              countTowardTarget: event.target.checked,
+                            }))
+                          }
+                        />
+                        Count toward {targetGoalName ?? 'target goal'}
+                      </label>
+                    </div>
+                  ) : null}
                     </td>
                     <td className="p-2 align-top text-sm">
                       <FieldError message={editError} />
@@ -368,11 +451,16 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
                     {formatNumber(entry.actualValue)} {goal.unit}
                   </td>
                   <td className="p-2 align-top text-sm text-[var(--text-secondary)]">
-                    {entry.note || <span className="text-[var(--text-muted)]">—</span>}
+                    {entry.generated ? (
+                      <span className="badge badge-info mr-2">Calculated</span>
+                    ) : null}
+                    {entry.note || (
+                      <span className="text-[var(--text-muted)]">—</span>
+                    )}
                   </td>
                   <td className="p-2 align-top text-sm">
                     <div className="flex items-center gap-1">
-                      {onUpdate ? (
+                      {!entry.generated && onUpdate ? (
                         <button
                           type="button"
                           onClick={() => startEdit(entry)}
@@ -383,7 +471,7 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
                           <PencilIcon />
                         </button>
                       ) : null}
-                      {onDelete ? (
+                      {!entry.generated && onDelete ? (
                         <button
                           type="button"
                           onClick={() => void onDelete(entry.id)}

@@ -32,6 +32,9 @@ class GoalServiceTest {
     private TargetHistoryService targetHistoryService;
 
     @Mock
+    private ActivityMappingService activityMappingService;
+
+    @Mock
     private Clock clock;
 
     @InjectMocks
@@ -130,6 +133,7 @@ class GoalServiceTest {
         goalService.deleteGoal(id);
 
         verify(goalRepository).findById(id);
+        verify(activityMappingService).deleteMappingsForGoal(id);
         verify(dailyEntryService).deleteDailyEntriesByGoalId(id);
         verify(targetHistoryService).deleteAllTargetHistoryByGoalId(id);
         verify(goalRepository).delete(goal);

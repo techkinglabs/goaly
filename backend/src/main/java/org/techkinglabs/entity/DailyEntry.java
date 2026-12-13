@@ -35,4 +35,35 @@ public class DailyEntry {
 
     @Column(name = "note", length = 1000)
     private String note;
+
+    /**
+     * Persisted opt-in/opt-out for activity mapping projection, set only
+     * on source entries. {@code false} means the user explicitly chose
+     * not to count this entry toward the mapped target goal; backfill
+     * and re-enabling a mapping must never resurrect it. {@code true}
+     * means counting was chosen (explicitly, or by default when the
+     * entry was created under an enabled mapping). {@code null} means
+     * no choice was recorded (entries predating the mapping, created
+     * while it was disabled, or generated entries, which always carry
+     * {@code null}).
+     */
+    @Column(name = "count_toward_target")
+    private Boolean countTowardTarget;
+
+    /**
+     * Set only on generated entries: the source entry this entry was
+     * calculated from by an activity mapping. Unique, so one source entry
+     * projects to at most one generated entry. Generated entries are
+     * edited and deleted through their source, never directly.
+     */
+    @Column(name = "source_entry_id", unique = true)
+    private Long sourceEntryId;
+
+    /** Set only on generated entries: the mapping that produced this entry. */
+    @Column(name = "activity_mapping_id")
+    private Long activityMappingId;
+
+    public boolean isGenerated() {
+        return sourceEntryId != null;
+    }
 }

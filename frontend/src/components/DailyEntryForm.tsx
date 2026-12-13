@@ -1,6 +1,9 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { useActivityMappings } from '../hooks/useActivityMappings';
 import type { DailyEntry, DailyEntryPayload, Goal } from '../types';
+import { convertedValue, enabledMappingForGoal } from '../utils/activity';
 import { todayISO } from '../utils/date';
+import { formatNumber } from '../utils/format';
 import { dailyEntryFormSchema, validate, type DailyEntryFormValues } from '../validation/schemas';
 import DatePicker from './DatePicker';
 import FieldError from './ui/FieldError';
@@ -61,6 +64,29 @@ const DailyEntryForm: React.FC<DailyEntryFormProps> = ({
     buildInitialValues(goals, entry)
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [countTowardTarget, setCountTowardTarget] = useState(
+    entry?.countTowardTarget ?? true
+  );
+
+  const { mappings } = useActivityMappings();
+  const selectedGoalId = Number(values.goalId) || null;
+  const mapping = useMemo(
+    () => (selectedGoalId != null ? enabledMappingForGoal(mappings, selectedGoalId) : undefined),
+    [mappings, selectedGoalId]
+  );
+  const targetGoal = useMemo(
+    () => goals.find((goal) => goal.id === mapping?.targetGoalId),
+    [goals, mapping]
+  );
+  const targetUnit = targetGoal && 'unit' in targetGoal ? targetGoal.unit : '';
+
+  const preview = useMemo(() => {
+    if (!mapping || !countTowardTarget) return null;
+    return convertedValue(
+      mapping,
+      values.actualValue.trim() ? Number(values.actualValue) : null
+    );
+  }, [mapping, countTowardTarget, values.actualValue]);
 
   const setField = useCallback(
     <K extends keyof DailyEntryFormValues>(field: K, value: DailyEntryFormValues[K]) => {
@@ -92,13 +118,15 @@ const DailyEntryForm: React.FC<DailyEntryFormProps> = ({
         actualValue: result.data.actualValue,
         note: result.data.note,
         ...(entry ? { targetValue: entry.targetValue } : {}),
+        ...(mapping ? { countTowardTarget } : {}),
       });
 
       if (mode === 'create') {
         setValues((previous) => ({ ...previous, actualValue: '', note: '' }));
+        setCountTowardTarget(true);
       }
     },
-    [values, onSubmit, mode, entry]
+    [values, onSubmit, mode, entry, countTowardTarget, mapping]
   );
 
   return (
@@ -181,6 +209,29 @@ const DailyEntryForm: React.FC<DailyEntryFormProps> = ({
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             Derived from the goal target for this date.
           </p>
+        </div>
+      ) : null}
+
+      {mapping ? (
+        <div className="mb-4">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-[var(--text-secondary)]">
+            <input
+              type="checkbox"
+              checked={countTowardTarget}
+              onChange={(event) => setCountTowardTarget(event.target.checked)}
+            />
+            Count toward {targetGoal?.name ?? 'target goal'}
+          </label>
+          {preview != null ? (
+            <p className="mt-1 text-sm text-[var(--text-muted)]" role="status">
+              = {formatNumber(preview)}
+              {targetUnit ? ` ${targetUnit}` : ''} in {targetGoal?.name ?? 'target goal'}
+            </p>
+          ) : countTowardTarget ? (
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              Converted × {formatNumber(mapping.coefficient)}.
+            </p>
+          ) : null}
         </div>
       ) : null}
 

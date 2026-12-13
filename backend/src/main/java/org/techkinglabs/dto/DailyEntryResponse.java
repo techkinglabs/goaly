@@ -9,5 +9,9 @@ public record DailyEntryResponse(
     LocalDate entryDate,
     BigDecimal actualValue,
     BigDecimal targetValue,
-    String note
+    String note,
+    Boolean countTowardTarget,
+    Long sourceEntryId,
+    Long activityMappingId,
+    boolean generated
 ) {}
