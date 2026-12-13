@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { buildProgressSeries, effectiveHistoryEntry, periodStartForDate, windowScaledTarget } from './goalMath';
+import { buildProgressSeries, effectiveHistoryEntry, periodStartForDate, progressBarClass, windowScaledTarget } from './goalMath';
 import type { DailyEntry, Goal, TargetHistoryEntry } from '../types';
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
@@ -565,5 +565,15 @@ describe('buildProgressSeries year', () => {
     const jan5 = points.find((p) => p.entryDate === '2026-01-05');
     expect(jan5?.cumulativeProgress).toBe(expected);
     expect(jan5?.cumulativeProgress).toBeLessThan(15); // ~9.2%, not hundreds
+  });
+});
+
+
+describe('progressBarClass', () => {
+  it('is accent blue in progress and green once reached', () => {
+    expect(progressBarClass(0)).toBe('bg-blue-500');
+    expect(progressBarClass(67)).toBe('bg-blue-500');
+    expect(progressBarClass(100)).toBe('bg-green-500');
+    expect(progressBarClass(200)).toBe('bg-green-500');
   });
 });

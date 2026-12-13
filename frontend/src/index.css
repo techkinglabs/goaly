@@ -6,34 +6,33 @@
    the same tokens under `.dark`, so components that reference these
    tokens keep a single source of truth and stay in sync.
 
-   Blue theme — colorful, off-white blue canvas (NOT pure white) with
-   playful multi-hue elements in the blue / indigo / sky family:
-     page           -> soft blue-tinted off-white canvas
-     pane           -> blue pane (left goals list)
-     pane-detail    -> indigo-tinted right detail pane
-     surface        -> white-blue cards that pop off the canvas
-     surface-sunken -> sky-tinted recessed inner panels (stat tiles)
-     elevated       -> modals / popovers (kept white-blue)
+   Light theme — clear surface hierarchy instead of one pale blue wash:
+     page           -> slate canvas, darkest layer
+     pane           -> lighter slate panes (goals list / detail)
+     surface        -> white cards that clearly lift off the panes
+     surface-sunken -> slate recessed inner panels (stat tiles)
+     elevated       -> modals / popovers (white)
      hover / selected -> interactive layers
 
-   Borders are intentionally restrained (subtle -> strong) so the
-   UI reads as layered rather than outlined.
+   Header is neutral white with blue kept as accent only (buttons,
+   active tab, progress). Borders are visible slate so cards separate
+   in a long list.
 ------------------------------------------------------------------- */
 :root {
   /* Canvas & surfaces — distinct but cohesive blue/indigo/sky hues */
-  --bg-page: #eef3fb;        /* soft blue-tinted off-white canvas */
-  --bg-pane: #dbe7fb;        /* blue left pane */
-  --bg-pane-detail: #e7ecfb; /* indigo-tinted right detail pane */
-  --bg-surface: #f7faff;     /* white-blue cards lift off the canvas */
-  --bg-surface-sunken: #e3effd; /* sky-tinted recessed inner panels */
+  --bg-page: #dde5ef;        /* soft blue-tinted off-white canvas */
+  --bg-pane: #eef2f7;        /* blue left pane */
+  --bg-pane-detail: #eef2f7; /* indigo-tinted right detail pane */
+  --bg-surface: #ffffff;     /* white-blue cards lift off the canvas */
+  --bg-surface-sunken: #e2e8f0; /* sky-tinted recessed inner panels */
   --bg-elevated: #ffffff;     /* modals / popovers */
-  --bg-hover: #dce8fb;        /* row / item hover */
-  --bg-selected: #cfe0fb;     /* selected list item */
+  --bg-hover: #e8eef6;        /* row / item hover */
+  --bg-selected: #dbeafe;     /* selected list item */
 
   /* Borders (restrained: subtle by default, strong for emphasis) */
-  --border: #dbe3ec;         /* blue-gray primary hairline */
-  --border-strong: #c3cedb;  /* blue-gray inputs / emphasis */
-  --border-subtle: #e2e8f0;  /* divider inside sunken */
+  --border: #b6c2d2;         /* blue-gray primary hairline */
+  --border-strong: #8fa3ba;  /* blue-gray inputs / emphasis */
+  --border-subtle: #cbd5e1;  /* divider inside sunken */
 
   /* Text hierarchy */
   --text-primary: #0f172a;   /* slate-900 */
@@ -48,22 +47,22 @@
   --accent-soft-border: #bfdbfe; /* blue-200 */
 
   /* Header / nav */
-  --header-bg: #2563eb;      /* indigo-blue — gives identity */
-  --header-text: #ffffff;
-  --header-muted: #dbeafe;   /* blue-100 */
-  --nav-bg: #dbe7fb;         /* blue pane nav */
-  --footer-bg: #dbe7fb;      /* blue pane footer */
+  --header-bg: #ffffff;      /* indigo-blue — gives identity */
+  --header-text: #0f172a;
+  --header-muted: #475569;   /* blue-100 */
+  --nav-bg: #f8fafc;         /* blue pane nav */
+  --footer-bg: #eef2f7;      /* blue pane footer */
 
   /* Inputs */
-  --input-bg: #f7faff;
-  --input-bg-disabled: #e3effd;
-  --input-border: #b8cdf0;
+  --input-bg: #ffffff;
+  --input-bg-disabled: #e2e8f0;
+  --input-border: #94a3b8;
   --input-text: #0f172a;
-  --input-placeholder: #7c93b8;
+  --input-placeholder: #64748b;
 
   /* Tooltips / popovers */
-  --tooltip-bg: #f7faff;     /* white-blue (not pure white) */
-  --tooltip-border: #b8cdf0;
+  --tooltip-bg: #ffffff;     /* white-blue (not pure white) */
+  --tooltip-border: #8fa3ba;
   --tooltip-text: #0f172a;
   --tooltip-shadow: 0 8px 24px rgba(37, 99, 235, 0.14);
 
@@ -84,45 +83,48 @@
   --ring: 0 0 0 3px rgba(37, 99, 235, 0.25);
 }
 
+/* Dark theme — same hierarchy as light, mirrored:
+     page (darkest) -> panes -> cards -> nested sunken panels,
+   neutral dark header, blue as accent only, visible borders. */
 .dark {
-  --bg-page: #0f172a;        /* deep navy canvas */
-  --bg-pane: #111c33;        /* navy left pane */
-  --bg-pane-detail: #16203a; /* indigo-tinted right detail pane */
-  --bg-surface: #1f2937;     /* slate surface cards */
-  --bg-surface-sunken: #28344d; /* indigo-slate recessed panels */
-  --bg-elevated: #1f2937;    /* modals / popovers */
-  --bg-hover: #374151;       /* row / item hover */
+  --bg-page: #0a1120;        /* darkest navy canvas */
+  --bg-pane: #142238;        /* panes a clear step lighter */
+  --bg-pane-detail: #142238; /* same pane level both sides */
+  --bg-surface: #1e2c47;     /* cards lift off the panes */
+  --bg-surface-sunken: #101b2e; /* recessed inner panels / stat tiles */
+  --bg-elevated: #24344f;    /* modals / popovers above cards */
+  --bg-hover: #2b3d5c;       /* row / item hover */
   --bg-selected: #1e3a8a;    /* selected list item */
 
-  --border: #374151;
-  --border-strong: #4b5563;
-  --border-subtle: #374151;
+  --border: #3d5170;
+  --border-strong: #5b7295;
+  --border-subtle: #2c3e5c;
 
-  --text-primary: #f9fafb;
-  --text-secondary: #d1d5db;
-  --text-muted: #9ca3af;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #a8b6c8;
   --text-on-accent: #ffffff;
 
   --accent: #3b82f6;
   --accent-hover: #2563eb;
-  --accent-soft: #1e3a8a;
-  --accent-soft-border: #1e40af;
+  --accent-soft: #1c3560;
+  --accent-soft-border: #2f5aa8;
 
-  --header-bg: #1d4ed8;
-  --header-text: #ffffff;
-  --header-muted: #bfdbfe;
-  --nav-bg: #1f2937;
-  --footer-bg: #1f2937;
+  --header-bg: #0d1626;      /* neutral dark, blue is accent only */
+  --header-text: #f1f5f9;
+  --header-muted: #a8b6c8;
+  --nav-bg: #101b2e;
+  --footer-bg: #101b2e;
 
-  --input-bg: #374151;
-  --input-bg-disabled: #1f2937;
-  --input-border: #4b5563;
-  --input-text: #f9fafb;
-  --input-placeholder: #9ca3af;
+  --input-bg: #101b2e;
+  --input-bg-disabled: #142238;
+  --input-border: #5b7295;
+  --input-text: #f8fafc;
+  --input-placeholder: #93a5bc;
 
-  --tooltip-bg: #1f2937;
-  --tooltip-border: #374151;
-  --tooltip-text: #f9fafb;
+  --tooltip-bg: #24344f;
+  --tooltip-border: #5b7295;
+  --tooltip-text: #f8fafc;
   --tooltip-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 
   --success-bg: #166534;
@@ -215,6 +217,7 @@ body {
 .header {
   background-color: var(--header-bg);
   color: var(--header-text);
+  border-bottom: 1px solid var(--border);
   padding: 1rem 0;
   box-shadow: var(--shadow-md);
 }

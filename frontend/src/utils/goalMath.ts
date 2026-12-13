@@ -523,11 +523,11 @@ export function periodLabel(period?: string): string {
   return period.charAt(0).toUpperCase() + period.slice(1).toLowerCase();
 }
 
-/** Progress-bar color by percentage, shared by goal list and detail. */
+/**
+ * Progress-bar color, shared by goal list and detail: accent blue while
+ * in progress, green once the target is reached. One rule, no rainbow
+ * scale that reads as random colors in a long goal list.
+ */
 export function progressBarClass(percentage: number): string {
-  if (percentage >= 100) return 'bg-green-500';
-  if (percentage >= 75) return 'bg-blue-500';
-  if (percentage >= 50) return 'bg-yellow-500';
-  if (percentage >= 25) return 'bg-orange-500';
-  return 'bg-red-500';
+  return percentage >= 100 ? 'bg-green-500' : 'bg-blue-500';
 }

@@ -15,8 +15,8 @@ const AppHeader: React.FC<AppHeaderProps> = ({ isDarkMode, onToggleDarkMode }) =
         onClick={onToggleDarkMode}
         className={`rounded-full p-2 transition-colors ${
           isDarkMode
-            ? 'bg-blue-500/30 text-yellow-300 hover:bg-blue-500/50'
-            : 'bg-white/15 text-white hover:bg-white/25'
+            ? 'bg-slate-700/60 text-yellow-300 hover:bg-slate-600/70'
+            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
         }`}
         aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
         aria-pressed={isDarkMode}
