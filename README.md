@@ -15,14 +15,22 @@ shown per week, month and year.
   target changes, past periods keep the target that was effective then.
   A target can carry an explicit `validTo`: setting it ends the goal (or
   pauses it, when a later target follows). Adding a target relinks the
-  previous one by default (`relinkPrevious`, null = true: previous ends
-  the day before); with `relinkPrevious: false` the previous explicit
-  `validTo` is preserved and the gap between the targets is a pause.
+  previous one by default (`relinkPrevious`, null = true: an open-ended
+  or overlapping previous target ends the day before); relinking never
+  extends a previous target over an explicit pause gap, so editing a
+  target that follows a pause cannot silently erase the pause. With
+  `relinkPrevious: false` the previous explicit `validTo` is preserved
+  and an open-ended or overlapping previous target is rejected instead
+  of being shortened.
   Deleting a target leaves a gap instead of extending its neighbours.
   A goal shows as inactive when its manual flag is off or no target
   covers today, so an ended/paused goal reactivates by adding a target
   covering today. Entries logged during a pause are kept with a null
-  target snapshot; percentages are not computed for them.
+  target snapshot; percentages are not computed for them. If a target
+  covering that period is added or edited in later, the null snapshot
+  is healed with the now-effective target — null means "unknown", not
+  zero. An existing snapshot is never rewritten, and deleting a target
+  does not null snapshots.
 - Multiple daily entries per goal and day (morning walk + evening skating
   are two entries, summed by the chart).
 - Activity mappings: entries of a source goal (Ice Skating) automatically
@@ -53,7 +61,10 @@ shown per week, month and year.
 
 - **Target snapshot on entries.** Each entry stores the target effective on
   its date (null during a pause), so changing a target today does not
-  rewrite yesterday's progress.
+  rewrite yesterday's progress. The one exception is healing: a null
+  snapshot is filled in when a target covering that date appears later,
+  because null records missing information, not a measured zero.
+  Non-null snapshots are immutable and deleting a target leaves them.
 - **Effective target by date.** Target history records carry `validFrom`
   and an optional `validTo`; the effective target for a date is the
   record covering it, and period equivalents (per day/week/month/year)

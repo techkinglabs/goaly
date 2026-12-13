@@ -97,6 +97,25 @@ export function effectivePeriodTarget(goal: Goal, date: Date): number {
   return entry?.targetValue ?? 0;
 }
 
+/**
+ * Period target at `date` for chart denominators. A legitimate pause gap
+ * (history exists, but no entry covers `date` because a previous target ended
+ * via `validTo`) counts as 0, matching the backend chart. The fallback only
+ * applies when there is no history at all or `date` is before the first
+ * history entry (days before the goal's target tracking began).
+ */
+export function periodTargetOrFallback(goal: Goal, date: Date, fallback: number): number {
+  const history = goal.targetHistory;
+  if (!history || history.length === 0) return fallback;
+  const entry = effectiveHistoryEntry(goal, date);
+  if (entry) return entry.targetValue;
+  const firstFrom = history.reduce(
+    (earliest, h) => (h.validFrom < earliest ? h.validFrom : earliest),
+    history[0].validFrom,
+  );
+  return date < parseLocalDate(firstFrom) ? fallback : 0;
+}
+
 /** Returns the ISO `YYYY-MM-DD` of the period-start date that contains `date`. */
 export function periodStartForDate(date: Date, period?: string): string {
   const p = (period || 'WEEK').toUpperCase();
@@ -186,7 +205,7 @@ export function windowScaledTarget(goal: Goal, range: ChartRange, entries?: Dail
   if (rollingDayRange && from !== null) {
     let total = 0;
     for (let c = new Date(from); c <= rangeTo; c = addDays(c, 1)) {
-      total += (effectivePeriodTarget(goal, c) || target) / daysPerPeriod;
+      total += (periodTargetOrFallback(goal, c, target)) / daysPerPeriod;
     }
     return total;
   }
@@ -211,12 +230,12 @@ export function windowScaledTarget(goal: Goal, range: ChartRange, entries?: Dail
       if (isPeriodStart(c, period)) {
         const ps = periodStartForDate(c, period);
         if (!creditedPeriods.has(ps)) {
-          total += effectivePeriodTarget(goal, parseLocalDate(ps)) || target;
+          total += periodTargetOrFallback(goal, parseLocalDate(ps), target);
           creditedPeriods.add(ps);
         }
       }
     }
-    return total || target;
+    return total > 0 || (goal.targetHistory?.length ?? 0) > 0 ? total : target;
   }
 
   // "year" range: pre-compute the total target for the entire calendar year
@@ -230,19 +249,19 @@ export function windowScaledTarget(goal: Goal, range: ChartRange, entries?: Dail
       if (isPeriodStart(c, period)) {
         const ps = periodStartForDate(c, period);
         if (!creditedPeriods.has(ps)) {
-          total += effectivePeriodTarget(goal, parseLocalDate(ps)) || target;
+          total += periodTargetOrFallback(goal, parseLocalDate(ps), target);
           creditedPeriods.add(ps);
         }
       }
     }
-    return total || target;
+    return total > 0 || (goal.targetHistory?.length ?? 0) > 0 ? total : target;
   }
 
   // Calendar-aligned: sum of whole period targets overlapping the window.
   const creditedPeriods2 = new Set<string>();
   let total = 0;
   const firstPs = periodStartForDate(from, period);
-  const firstTarget = effectivePeriodTarget(goal, parseLocalDate(firstPs)) || target;
+  const firstTarget = periodTargetOrFallback(goal, parseLocalDate(firstPs), target);
   if (!creditedPeriods2.has(firstPs)) {
     total += firstTarget;
     creditedPeriods2.add(firstPs);
@@ -251,7 +270,7 @@ export function windowScaledTarget(goal: Goal, range: ChartRange, entries?: Dail
     if (isPeriodStart(c, period)) {
       const ps = periodStartForDate(c, period);
       if (!creditedPeriods2.has(ps)) {
-        total += effectivePeriodTarget(goal, parseLocalDate(ps)) || target;
+        total += periodTargetOrFallback(goal, parseLocalDate(ps), target);
         creditedPeriods2.add(ps);
       }
     }
@@ -319,7 +338,7 @@ export function buildProgressSeries(
       if (isPeriodStart(c, period)) {
         const ps = periodStartForDate(c, period);
         if (!allCreditedPeriods.has(ps)) {
-          fixedAllTarget += effectivePeriodTarget(goal, parseLocalDate(ps)) || target;
+          fixedAllTarget += periodTargetOrFallback(goal, parseLocalDate(ps), target);
           allCreditedPeriods.add(ps);
         }
       }
@@ -335,7 +354,7 @@ export function buildProgressSeries(
       // dailyProgress uses the same denominator as cumulativeProgress so it
       // never exceeds cumulative (a single day's value as a share of the
       // fixed target denominator).
-      const dailyProg = dayValue > 0 ? round1((dayValue / fixedAllTarget) * 100) : 0;
+      const dailyProg = dayValue > 0 && fixedAllTarget > 0 ? round1((dayValue / fixedAllTarget) * 100) : 0;
       points.push({
         entryDate: key,
         dailyProgress: dailyProg,
@@ -361,17 +380,17 @@ export function buildProgressSeries(
   // The target effective at each day is used (honoring target-history changes
   // and `validTo`), so mid-window target changes are correctly reflected.
   // Days before the first history entry fall back to the current target so they
-  // still contribute to the denominator.
+  // still contribute to the denominator; pause-gap days count as 0.
   const rollingDayRange = range === '7d' || range === '30d' || range === '365d';
   if (rollingDayRange) {
     const daysPerPeriod = DAYS_PER_PERIOD[(period || 'WEEK').toUpperCase()] ?? DAYS_PER_PERIOD.WEEK;
     const fallbackTarget = target;
     // Pre-compute the full-window denominator: sum of daily targets for each day
-    // in the window, using the target effective at that day (or the current
-    // target as a fallback for days before history begins).
+    // in the window, using the target effective at that day (current target
+    // as fallback only before history begins; pause gaps count as 0).
     let windowTarget = 0;
     for (let c = new Date(from); c <= rangeTo; c = addDays(c, 1)) {
-      const t = effectivePeriodTarget(goal, c) || fallbackTarget;
+      const t = periodTargetOrFallback(goal, c, fallbackTarget);
       windowTarget += t / daysPerPeriod;
     }
 
@@ -384,7 +403,7 @@ export function buildProgressSeries(
       // Daily progress is relative to the full window's proportional denominator,
       // so it is always <= cumulative progress (a single day's value as a share of
       // the total expected target across the window).
-      const dailyProg = dayValue > 0 ? round1((dayValue / windowTarget) * 100) : 0;
+      const dailyProg = dayValue > 0 && windowTarget > 0 ? round1((dayValue / windowTarget) * 100) : 0;
       points.push({
         entryDate: key,
         dailyProgress: dailyProg,
@@ -422,7 +441,7 @@ export function buildProgressSeries(
       if (isPeriodStart(c, period)) {
         const ps = periodStartForDate(c, period);
         if (!creditedPeriods.has(ps)) {
-          fixedYearTarget += effectivePeriodTarget(goal, parseLocalDate(ps)) || target;
+          fixedYearTarget += periodTargetOrFallback(goal, parseLocalDate(ps), target);
           creditedPeriods.add(ps);
         }
       }
@@ -436,7 +455,7 @@ export function buildProgressSeries(
       const cumulative = fixedYearTarget > 0 ? (runningTotal / fixedYearTarget) * 100 : 0;
       // dailyProgress uses the same denominator as cumulativeProgress (fixedYearTarget)
       // so it never exceeds cumulative.
-      const dailyProg = dayValue > 0 ? round1((dayValue / fixedYearTarget) * 100) : 0;
+      const dailyProg = dayValue > 0 && fixedYearTarget > 0 ? round1((dayValue / fixedYearTarget) * 100) : 0;
       points.push({
         entryDate: key,
         dailyProgress: dailyProg,
@@ -456,7 +475,7 @@ export function buildProgressSeries(
 
   const firstPs = periodStartForDate(from, period);
   if (!creditedPeriods.has(firstPs)) {
-    runningTarget += effectivePeriodTarget(goal, parseLocalDate(firstPs)) || target;
+    runningTarget += periodTargetOrFallback(goal, parseLocalDate(firstPs), target);
     creditedPeriods.add(firstPs);
   }
 
@@ -467,14 +486,14 @@ export function buildProgressSeries(
     if (isPeriodStart(cursor, period)) {
       const ps = periodStartForDate(cursor, period);
       if (!creditedPeriods.has(ps)) {
-        runningTarget += effectivePeriodTarget(goal, parseLocalDate(ps)) || target;
+        runningTarget += periodTargetOrFallback(goal, parseLocalDate(ps), target);
         creditedPeriods.add(ps);
       }
     }
     const cumulative = runningTarget > 0 ? (runningTotal / runningTarget) * 100 : 0;
-    const dayTarget = effectivePeriodTarget(goal, cursor) || target;
+    const dayTarget = periodTargetOrFallback(goal, cursor, target);
     const dayPortion = dayTarget / (DAYS_PER_PERIOD[period.toUpperCase()] || DAYS_PER_PERIOD.WEEK);
-    const dailyProg = dayValue > 0 ? round1((dayValue / dayPortion) * 100) : 0;
+    const dailyProg = dayValue > 0 && dayPortion > 0 ? round1((dayValue / dayPortion) * 100) : 0;
     prevCumulative = Math.max(cumulative, prevCumulative);
     points.push({
       entryDate: key,

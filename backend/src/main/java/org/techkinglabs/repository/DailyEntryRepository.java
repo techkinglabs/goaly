@@ -20,6 +20,9 @@ import java.util.Optional;
 public interface DailyEntryRepository extends JpaRepository<DailyEntry, Long>, JpaSpecificationExecutor<DailyEntry> {
     List<DailyEntry> findByGoalIdOrderByEntryDate(Long goalId);
 
+    /** Entries whose target snapshot is still unknown (logged during a pause). */
+    List<DailyEntry> findByGoalIdAndTargetValueIsNull(Long goalId);
+
     /** The generated entry projected from a source entry, if any. */
     Optional<DailyEntry> findBySourceEntryId(Long sourceEntryId);
 

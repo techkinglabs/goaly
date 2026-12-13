@@ -327,6 +327,32 @@ describe('windowScaledTarget', () => {
     const entries = [entry('2026-08-24', 60)];
     expect(fn(goal, 'all', entries)).toBe(1 * 60);
   });
+
+  it('counts a pause gap as 0, not the resumed target (all range)', async () => {
+    // Paused all of February, resumed 2026-03-01 at 7000/week.
+    await mockDate(new Date(2026, 2, 31));
+    const { windowScaledTarget: fn } = await import('./goalMath');
+    const history: TargetHistoryEntry[] = [
+      { id: 1, goalId: 1, validFrom: '2026-01-01', validTo: '2026-01-31', targetValue: 7000, period: 'WEEK' },
+      { id: 2, goalId: 1, validFrom: '2026-03-01', targetValue: 7000, period: 'WEEK' },
+    ];
+    const goal = makeGoal({ targetHistory: history });
+    // Mondays Jan 5..26 covered (4), February Mondays are a gap (0),
+    // Mondays Mar 2..30 covered (5) -> 9 * 7000, not 13 * 7000.
+    expect(fn(goal, 'all')).toBe(9 * 7000);
+  });
+
+  it('counts a pause gap as 0 in the year range', async () => {
+    await mockDate(new Date(2026, 2, 31));
+    const { windowScaledTarget: fn } = await import('./goalMath');
+    const history: TargetHistoryEntry[] = [
+      { id: 1, goalId: 1, validFrom: '2026-01-01', validTo: '2026-01-31', targetValue: 7000, period: 'WEEK' },
+      { id: 2, goalId: 1, validFrom: '2026-03-01', targetValue: 7000, period: 'WEEK' },
+    ];
+    const goal = makeGoal({ targetHistory: history });
+    // 52 Mondays in 2026 minus 4 February gap Mondays = 48 covered weeks.
+    expect(fn(goal, 'year')).toBe(48 * 7000);
+  });
 });
 
 describe('buildProgressSeries all', () => {

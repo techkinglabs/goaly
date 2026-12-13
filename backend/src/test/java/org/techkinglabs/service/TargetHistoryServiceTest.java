@@ -1,8 +1,10 @@
 package org.techkinglabs.service;
 
+import org.techkinglabs.entity.DailyEntry;
 import org.techkinglabs.entity.Goal;
 import org.techkinglabs.entity.TargetHistory;
 import org.techkinglabs.model.Period;
+import org.techkinglabs.repository.DailyEntryRepository;
 import org.techkinglabs.repository.GoalRepository;
 import org.techkinglabs.repository.TargetHistoryRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +32,9 @@ class TargetHistoryServiceTest {
     @Mock
     private GoalRepository goalRepository;
 
+    @Mock
+    private DailyEntryRepository dailyEntryRepository;
+
     @InjectMocks
     private TargetHistoryService targetHistoryService;
 
@@ -41,6 +46,7 @@ class TargetHistoryServiceTest {
         when(goalRepository.findById(1L)).thenReturn(Optional.of(goal));
         when(targetHistoryRepository.save(any(TargetHistory.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+        when(dailyEntryRepository.findByGoalIdAndTargetValueIsNull(1L)).thenReturn(List.of());
     }
 
     private TargetHistory history(Long id, String from, String to) {
@@ -52,6 +58,15 @@ class TargetHistoryServiceTest {
         h.setTargetValue(new BigDecimal("5"));
         h.setPeriod(Period.WEEK);
         return h;
+    }
+
+    private DailyEntry entry(String date, String snapshot) {
+        DailyEntry e = new DailyEntry();
+        e.setGoalId(1L);
+        e.setEntryDate(LocalDate.parse(date));
+        e.setActualValue(new BigDecimal("3"));
+        e.setTargetValue(snapshot == null ? null : new BigDecimal(snapshot));
+        return e;
     }
 
     @Test
@@ -159,8 +174,52 @@ class TargetHistoryServiceTest {
     }
 
     @Test
-    void updateWithRelinkEndsPreviousDayBefore() {
+    void updateWithRelinkPreservesExplicitPauseGap() {
+        // Regression: the edit form sends relinkPrevious=true by
+        // default, so editing only the value of a target that follows
+        // a pause must not silently extend the previous record over
+        // the gap and erase the pause.
         TargetHistory previous = history(1L, "2026-01-01", "2026-01-05");
+        TargetHistory h = history(3L, "2026-02-01", null);
+        when(targetHistoryRepository.findById(3L)).thenReturn(Optional.of(h));
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L))
+                .thenReturn(List.of(previous, h));
+
+        targetHistoryService.updateTargetHistory(1L, 3L, LocalDate.of(2026, 2, 1),
+                null, new BigDecimal("9"), Period.WEEK, true);
+
+        assertEquals(LocalDate.of(2026, 1, 5), previous.getValidTo());
+        assertEquals(new BigDecimal("9"), h.getTargetValue());
+    }
+
+    @Test
+    void addWithRelinkPreservesExplicitPauseGap() {
+        TargetHistory previous = history(1L, "2026-01-01", "2026-01-31");
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(previous));
+
+        targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 3, 1),
+                null, new BigDecimal("7"), Period.WEEK, true);
+
+        assertEquals(LocalDate.of(2026, 1, 31), previous.getValidTo());
+    }
+
+    @Test
+    void updateWithRelinkEndsOpenEndedPreviousDayBefore() {
+        TargetHistory previous = history(1L, "2026-01-01", null);
+        TargetHistory h = history(3L, "2026-02-01", null);
+        when(targetHistoryRepository.findById(3L)).thenReturn(Optional.of(h));
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L))
+                .thenReturn(List.of(previous, h));
+
+        targetHistoryService.updateTargetHistory(1L, 3L, LocalDate.of(2026, 2, 1),
+                null, new BigDecimal("5"), Period.WEEK, true);
+
+        assertEquals(LocalDate.of(2026, 1, 31), previous.getValidTo());
+    }
+
+    @Test
+    void updateWithRelinkShortensOverlappingPrevious() {
+        TargetHistory previous = history(1L, "2026-01-01", "2026-02-15");
         TargetHistory h = history(3L, "2026-02-01", null);
         when(targetHistoryRepository.findById(3L)).thenReturn(Optional.of(h));
         when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L))
@@ -226,16 +285,84 @@ class TargetHistoryServiceTest {
     @Test
     void effectiveTargetIsNullDuringPauseAndAfterEnd() {
         TargetHistory ended = history(1L, "2026-01-01", "2026-01-31");
-        when(targetHistoryRepository.findFirstByGoalIdAndValidFromLessThanEqualOrderByValidFromDesc(
-                1L, LocalDate.of(2026, 1, 15))).thenReturn(Optional.of(ended));
-        when(targetHistoryRepository.findFirstByGoalIdAndValidFromLessThanEqualOrderByValidFromDesc(
-                1L, LocalDate.of(2026, 2, 15))).thenReturn(Optional.of(ended));
-        when(targetHistoryRepository.findFirstByGoalIdAndValidFromLessThanEqualOrderByValidFromDesc(
-                1L, LocalDate.of(2025, 12, 15))).thenReturn(Optional.empty());
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L))
+                .thenReturn(List.of(ended));
 
         assertEquals(new BigDecimal("5"),
                 targetHistoryService.getEffectiveTarget(1L, LocalDate.of(2026, 1, 15)));
         assertNull(targetHistoryService.getEffectiveTarget(1L, LocalDate.of(2026, 2, 15)));
         assertNull(targetHistoryService.getEffectiveTarget(1L, LocalDate.of(2025, 12, 15)));
+    }
+
+    @Test
+    void addTargetHealsNullSnapshotFromPause() {
+        TargetHistory previous = history(1L, "2026-01-01", "2026-01-31");
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(previous));
+        DailyEntry paused = entry("2026-02-15", null);
+        when(dailyEntryRepository.findByGoalIdAndTargetValueIsNull(1L)).thenReturn(List.of(paused));
+
+        targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 2, 1),
+                null, new BigDecimal("7"), Period.WEEK, false);
+
+        assertEquals(new BigDecimal("7"), paused.getTargetValue());
+        verify(dailyEntryRepository).save(paused);
+    }
+
+    @Test
+    void updateTargetHealsNullSnapshotNowCovered() {
+        TargetHistory february = history(2L, "2026-02-01", "2026-02-28");
+        when(targetHistoryRepository.findById(2L)).thenReturn(Optional.of(february));
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(february));
+        DailyEntry march = entry("2026-03-15", null);
+        when(dailyEntryRepository.findByGoalIdAndTargetValueIsNull(1L)).thenReturn(List.of(march));
+
+        targetHistoryService.updateTargetHistory(1L, 2L, LocalDate.of(2026, 2, 1),
+                LocalDate.of(2026, 3, 31), new BigDecimal("5"), Period.WEEK, false);
+
+        assertEquals(new BigDecimal("5"), march.getTargetValue());
+    }
+
+    @Test
+    void nonNullSnapshotNeverChangesWhenTargetEdited() {
+        TargetHistory february = history(2L, "2026-02-01", null);
+        when(targetHistoryRepository.findById(2L)).thenReturn(Optional.of(february));
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(february));
+        DailyEntry logged = entry("2026-02-15", "5");
+        // Healing only ever queries null snapshots, so this entry is untouched.
+        when(dailyEntryRepository.findByGoalIdAndTargetValueIsNull(1L)).thenReturn(List.of());
+
+        targetHistoryService.updateTargetHistory(1L, 2L, LocalDate.of(2026, 2, 1),
+                null, new BigDecimal("9"), Period.WEEK, false);
+
+        assertEquals(new BigDecimal("5"), logged.getTargetValue());
+        verify(dailyEntryRepository, never()).save(any());
+    }
+
+    @Test
+    void entryStillUncoveredStaysNull() {
+        TargetHistory previous = history(1L, "2026-01-01", "2026-01-31");
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(previous));
+        DailyEntry paused = entry("2026-02-15", null);
+        when(dailyEntryRepository.findByGoalIdAndTargetValueIsNull(1L)).thenReturn(List.of(paused));
+
+        // New target starts in March; February remains a pause.
+        targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 3, 1),
+                null, new BigDecimal("7"), Period.WEEK, false);
+
+        assertNull(paused.getTargetValue());
+        verify(dailyEntryRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteTargetLeavesSnapshotUntouched() {
+        TargetHistory february = history(2L, "2026-02-01", "2026-02-28");
+        when(targetHistoryRepository.findById(2L)).thenReturn(Optional.of(february));
+        DailyEntry logged = entry("2026-02-15", "5");
+
+        targetHistoryService.deleteTargetHistory(1L, 2L);
+
+        assertEquals(new BigDecimal("5"), logged.getTargetValue());
+        verify(dailyEntryRepository, never()).findByGoalIdAndTargetValueIsNull(any());
+        verify(dailyEntryRepository, never()).save(any());
     }
 }

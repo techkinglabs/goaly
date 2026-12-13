@@ -14,8 +14,6 @@ import java.util.Optional;
 public interface TargetHistoryRepository extends JpaRepository<TargetHistory, Long> {
     List<TargetHistory> findByGoalIdOrderByValidFromAsc(Long goalId);
 
-    Optional<TargetHistory> findFirstByGoalIdAndValidFromLessThanEqualOrderByValidFromDesc(Long goalId, LocalDate date);
-
     @Modifying
     @Query("delete from TargetHistory h where h.goalId = :goalId")
     void deleteByGoalId(Long goalId);

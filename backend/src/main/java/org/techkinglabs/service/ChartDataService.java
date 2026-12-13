@@ -278,37 +278,18 @@ public class ChartDataService {
     }
 
     private Period getEffectivePeriod(List<TargetHistory> histories, LocalDate date) {
-        if (histories == null || histories.isEmpty()) {
-            return Period.WEEK;
-        }
-        TargetHistory effective = null;
-        for (TargetHistory h : histories) {
-            if (!h.getValidFrom().isAfter(date)) {
-                if (h.getValidTo() == null || !h.getValidTo().isBefore(date)) {
-                    if (effective == null || h.getValidFrom().isAfter(effective.getValidFrom())) {
-                        effective = h;
-                    }
-                }
-            }
-        }
-        return effective != null ? effective.getPeriod() : Period.WEEK;
+        return TargetHistory.effectiveOn(histories, date)
+                .map(TargetHistory::getPeriod)
+                .orElse(Period.WEEK);
     }
 
     private BigDecimal getEffectiveTarget(List<TargetHistory> histories, LocalDate date) {
-        if (histories == null || histories.isEmpty()) {
-            return BigDecimal.ZERO;
-        }
-        TargetHistory effective = null;
-        for (TargetHistory h : histories) {
-            if (!h.getValidFrom().isAfter(date)) {
-                if (h.getValidTo() == null || !h.getValidTo().isBefore(date)) {
-                    if (effective == null || h.getValidFrom().isAfter(effective.getValidFrom())) {
-                        effective = h;
-                    }
-                }
-            }
-        }
-        return effective != null ? effective.getTargetValue() : BigDecimal.ZERO;
+        // The chart denominator needs a number, so "no target covers
+        // this date" (pause/ended) contributes ZERO here, unlike the
+        // entry snapshot which stores null for the same situation.
+        return TargetHistory.effectiveOn(histories, date)
+                .map(TargetHistory::getTargetValue)
+                .orElse(BigDecimal.ZERO);
     }
 
     private static double round1(double value) {

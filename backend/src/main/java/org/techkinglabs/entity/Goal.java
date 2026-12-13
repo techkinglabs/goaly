@@ -4,6 +4,9 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
+import java.time.LocalDate;
+import java.util.List;
+
 @Getter
 @Setter
 @Entity
@@ -28,4 +31,15 @@ public class Goal {
 
     @Column(name = "description")
     private String description;
+
+    /**
+     * Derived active state: the manual flag AND a target covering
+     * {@code date}. A goal whose last target ended or that is in a
+     * pause gap is therefore inactive even with the manual flag on.
+     * This is the single definition used by both the API response and
+     * the active filter.
+     */
+    public boolean isEffectivelyActive(List<TargetHistory> targetHistory, LocalDate date) {
+        return active && TargetHistory.effectiveOn(targetHistory, date).isPresent();
+    }
 }

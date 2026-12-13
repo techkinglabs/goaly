@@ -6,7 +6,6 @@ import org.techkinglabs.dto.GoalRequest;
 import org.techkinglabs.dto.TargetHistoryResponse;
 import org.techkinglabs.entity.Goal;
 import org.techkinglabs.entity.TargetHistory;
-import org.techkinglabs.service.TargetHistoryService;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -34,7 +33,7 @@ public class GoalMapper {
             goal.getId(),
             goal.getName(),
             goal.getUnit(),
-            goal.isActive() && TargetHistoryService.coversDate(targetHistory, today),
+            goal.isEffectivelyActive(targetHistory, today),
             goal.isActive(),
             goal.getDescription(),
             history

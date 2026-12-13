@@ -43,8 +43,7 @@ public class GoalService {
                 targetHistoryService.getTargetHistoryByGoalIds(goals.stream().map(Goal::getId).toList());
         LocalDate today = LocalDate.now(clock);
         return goals.stream()
-                .filter(g -> (g.isActive()
-                        && TargetHistoryService.coversDate(histories.get(g.getId()), today)) == active)
+                .filter(g -> g.isEffectivelyActive(histories.get(g.getId()), today) == active)
                 .toList();
     }
 
@@ -73,8 +72,8 @@ public class GoalService {
      * Used as the {@code validFrom} of a freshly seeded target history so that
      * any entries the user already logged earlier in the same period (e.g.
      * Monday–Friday of the current week) are credited against the new target.
-     * Without this, {@code getEffectiveTarget(date)} returns 0 for those days
-     * and the chart renders as flat zero.
+     * Without this, {@code getEffectiveTarget(date)} returns null for those
+     * days and the chart denominator contributes zero for them.
      */
     static LocalDate startOfCurrentPeriod(Period period, LocalDate today) {
         return switch (period) {

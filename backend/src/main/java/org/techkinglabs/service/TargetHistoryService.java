@@ -6,14 +6,15 @@ import org.techkinglabs.entity.TargetHistory;
 import org.techkinglabs.exception.GoalNotFoundException;
 import org.techkinglabs.exception.ResourceNotFoundException;
 import org.techkinglabs.model.Period;
+import org.techkinglabs.repository.DailyEntryRepository;
 import org.techkinglabs.repository.GoalRepository;
 import org.techkinglabs.repository.TargetHistoryRepository;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -21,10 +22,13 @@ public class TargetHistoryService {
 
     private final TargetHistoryRepository targetHistoryRepository;
     private final GoalRepository goalRepository;
+    private final DailyEntryRepository dailyEntryRepository;
 
-    public TargetHistoryService(TargetHistoryRepository targetHistoryRepository, GoalRepository goalRepository) {
+    public TargetHistoryService(TargetHistoryRepository targetHistoryRepository, GoalRepository goalRepository,
+                                DailyEntryRepository dailyEntryRepository) {
         this.targetHistoryRepository = targetHistoryRepository;
         this.goalRepository = goalRepository;
+        this.dailyEntryRepository = dailyEntryRepository;
     }
 
     @Transactional(readOnly = true)
@@ -48,8 +52,10 @@ public class TargetHistoryService {
 
     /**
      * Adds a target history record. {@code relinkPrevious} (null = true,
-     * the historical behaviour) ends the previous record the day before
-     * this one starts. With {@code relinkPrevious=false} the previous
+     * the historical behaviour) ends or shortens the previous record so
+     * it stops the day before this one starts; it never extends the
+     * previous record over an explicit pause gap. With
+     * {@code relinkPrevious=false} the previous
      * record keeps its explicit {@code validTo}, so a gap between the
      * two is a deliberate pause; an open-ended or overlapping previous
      * record is rejected instead of being silently rewritten. The new
@@ -77,7 +83,9 @@ public class TargetHistoryService {
         history.setValidTo(resolvedValidTo);
         history.setTargetValue(value);
         history.setPeriod(period);
-        return targetHistoryRepository.save(history);
+        TargetHistory saved = targetHistoryRepository.save(history);
+        healNullSnapshots(goalId, histories, saved);
+        return saved;
     }
 
     @Transactional
@@ -89,9 +97,12 @@ public class TargetHistoryService {
      * Updates a target history record. The explicit {@code validTo} is
      * respected (null = open-ended, capped before a next record); it is
      * no longer overwritten by a blanket relink. Overlaps on both sides
-     * are rejected. {@code relinkPrevious} (null = true) ends the
-     * previous record the day before this one starts; pass false to
-     * preserve a pause gap before this record.
+     * are rejected. {@code relinkPrevious} (null = true) ends or
+     * shortens the previous record so it stops the day before this one
+     * starts, but never extends it over an explicit pause gap, so
+     * editing a target that follows a pause cannot silently erase the
+     * pause. Pass false to also reject an open-ended or overlapping
+     * previous record instead of shortening it.
      */
     @Transactional
     public TargetHistory updateTargetHistory(Long goalId, Long historyId, LocalDate validFrom, LocalDate validTo, BigDecimal value, Period period, Boolean relinkPrevious) {
@@ -109,7 +120,31 @@ public class TargetHistoryService {
         history.setValidTo(resolvedValidTo);
         history.setTargetValue(value);
         history.setPeriod(period);
-        return targetHistoryRepository.save(history);
+        TargetHistory saved = targetHistoryRepository.save(history);
+        healNullSnapshots(goalId, histories, saved);
+        return saved;
+    }
+
+    /**
+     * Fills in entry snapshots that are still null now that a target
+     * covers their date. A null snapshot means the target was unknown
+     * when the entry was logged (a pause), not that it was zero, so
+     * completing it is not rewriting history. Non-null snapshots are
+     * never touched here, even if the target is later edited, and
+     * deleting a target does not null them.
+     */
+    private void healNullSnapshots(Long goalId, List<TargetHistory> histories, TargetHistory saved) {
+        List<TargetHistory> effective = new ArrayList<>(histories);
+        if (effective.stream().noneMatch(h -> h == saved
+                || (saved.getId() != null && saved.getId().equals(h.getId())))) {
+            effective.add(saved);
+        }
+        dailyEntryRepository.findByGoalIdAndTargetValueIsNull(goalId).forEach(entry ->
+                TargetHistory.effectiveOn(effective, entry.getEntryDate())
+                        .ifPresent(target -> {
+                            entry.setTargetValue(target.getTargetValue());
+                            dailyEntryRepository.save(entry);
+                        }));
     }
 
     /**
@@ -153,7 +188,11 @@ public class TargetHistoryService {
                 resolved = next.getValidFrom().minusDays(1);
             }
         }
-        if (previous != null && relink) {
+        if (previous != null && relink
+                && (previous.getValidTo() == null || !previous.getValidTo().isBefore(validFrom))) {
+            // Relink only ends/shortens the previous record. An explicit
+            // validTo before validFrom-1 is a deliberate pause gap and
+            // must survive even a default-relink edit of the next record.
             previous.setValidTo(validFrom.minusDays(1));
             targetHistoryRepository.save(previous);
         }
@@ -165,6 +204,8 @@ public class TargetHistoryService {
      * not relinked, so the deleted period becomes a pause with no
      * effective target. This is deliberate — silently extending the
      * previous target over the deleted period would rewrite history.
+     * Entry snapshots are left as they are: deleting a target does
+     * not null them.
      */
     @Transactional
     public void deleteTargetHistory(Long goalId, Long historyId) {
@@ -176,28 +217,18 @@ public class TargetHistoryService {
         targetHistoryRepository.delete(history);
     }
 
-    @Transactional(readOnly = true)
     /**
      * Target effective on {@code date}, or null when no record covers
      * the date (before the first target, during a pause gap, or after
      * the last target ended). Callers store null as the entry snapshot;
      * percentages are simply not computed for such entries.
      */
+    @Transactional(readOnly = true)
     public BigDecimal getEffectiveTarget(Long goalId, LocalDate date) {
-        return targetHistoryRepository
-                .findFirstByGoalIdAndValidFromLessThanEqualOrderByValidFromDesc(goalId, date)
-                .filter(h -> h.getValidTo() == null || !h.getValidTo().isBefore(date))
+        return TargetHistory.effectiveOn(
+                        targetHistoryRepository.findByGoalIdOrderByValidFromAsc(goalId), date)
                 .map(TargetHistory::getTargetValue)
                 .orElse(null);
-    }
-
-    /** True when some record covers {@code date} (validFrom <= date <= validTo). */
-    public static boolean coversDate(List<TargetHistory> histories, LocalDate date) {
-        if (histories == null) {
-            return false;
-        }
-        return histories.stream().anyMatch(h -> !h.getValidFrom().isAfter(date)
-                && (h.getValidTo() == null || !h.getValidTo().isBefore(date)));
     }
 
     @Transactional
