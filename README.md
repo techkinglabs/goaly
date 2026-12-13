@@ -5,9 +5,11 @@ with changing targets: steps per week, minutes of cleaning, hours of sleep.
 Goals have a target history, entries are logged daily, and progress is
 shown per week, month and year.
 
-<!-- TODO: add a screenshot at docs/screenshot.png and uncomment the line below.
-![Goaly](docs/screenshot.png)
--->
+![Goaly goal detail with progress chart](docs/screenshot.png)
+
+![Activity mappings: ice skating counts toward physical activity](docs/screenshot-activity-configuration.png)
+
+![Progress charts for several goals](docs/screenshot-charts.png)
 
 ## Features
 
