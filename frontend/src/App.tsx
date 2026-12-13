@@ -1,9 +1,8 @@
-import React, { useCallback, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useState } from 'react';
 import AppFooter from './components/layout/AppFooter';
 import AppHeader from './components/layout/AppHeader';
 import AppNav, { type TabId } from './components/layout/AppNav';
 import ActivityConfigurationView from './components/views/ActivityConfigurationView';
-import ChartsView from './components/views/ChartsView';
 import EntriesView from './components/views/EntriesView';
 import GoalsView from './components/views/GoalsView';
 import ErrorBoundary from './components/ui/ErrorBoundary';
@@ -16,6 +15,10 @@ import { useGoalSelection } from './hooks/useGoalSelection';
 import { useGoals } from './hooks/useGoals';
 import { getErrorMessage } from './lib/http';
 import type { ChartRange, DailyEntryPayload, Goal, GoalFilter, GoalPayload } from './types';
+
+// Lazy: ChartsView pulls in Recharts, the heaviest dependency. Loading it
+// only when the Charts tab opens keeps the initial bundle small.
+const ChartsView = lazy(() => import('./components/views/ChartsView'));
 
 /**
  * Composition root. All data access lives in hooks, all HTTP in services, and
@@ -205,12 +208,14 @@ const App: React.FC = () => {
               ) : null}
 
               {activeTab === 'charts' ? (
-                <ChartsView
-                  goals={allGoals}
-                  isDarkMode={isDarkMode}
-                  range={chartRange}
-                  onRangeChange={setChartRange}
-                />
+                <Suspense fallback={<LoadingState message="Loading charts…" />}>
+                  <ChartsView
+                    goals={allGoals}
+                    isDarkMode={isDarkMode}
+                    range={chartRange}
+                    onRangeChange={setChartRange}
+                  />
+                </Suspense>
               ) : null}
           </ErrorBoundary>
         )}

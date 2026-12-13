@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ActivityMapping } from '../types';
-import { convertedValue, enabledMappingForGoal } from './activity';
+import { conversionPreview, convertedValue, enabledMappingForGoal } from './activity';
 
 const mapping = (overrides: Partial<ActivityMapping> = {}): ActivityMapping => ({
   id: 1,
@@ -32,5 +32,22 @@ describe('convertedValue', () => {
   it('returns null when there is no value yet', () => {
     expect(convertedValue(mapping(), null)).toBeNull();
     expect(convertedValue(mapping(), undefined)).toBeNull();
+  });
+});
+
+describe('conversionPreview', () => {
+  it('shows the converted value when counting toward the target', () => {
+    expect(conversionPreview(mapping(), '300', true)).toBe(6000);
+  });
+
+  it('hides the preview when the entry opted out', () => {
+    expect(conversionPreview(mapping(), '300', false)).toBeNull();
+  });
+
+  it('hides the preview without a mapping or a value', () => {
+    expect(conversionPreview(undefined, '300', true)).toBeNull();
+    expect(conversionPreview(mapping(), '', true)).toBeNull();
+    expect(conversionPreview(mapping(), '  ', true)).toBeNull();
+    expect(conversionPreview(mapping(), 'abc', true)).toBeNull();
   });
 });

@@ -16,6 +16,7 @@ import org.techkinglabs.repository.DailyEntryRepository;
 import org.techkinglabs.repository.GoalRepository;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -267,8 +268,12 @@ public class ActivityMappingService {
                                  DailyEntry generated) {
         generated.setGoalId(mapping.getTargetGoalId());
         generated.setEntryDate(source.getEntryDate());
+        // actual_value is NUMERIC(38,2) while the coefficient carries
+        // 6 decimals; round explicitly so the API response matches
+        // what is stored instead of relying on database rounding.
         generated.setActualValue(source.getActualValue()
-                .multiply(coefficientEffectiveOn(mapping.getId(), source.getEntryDate())));
+                .multiply(coefficientEffectiveOn(mapping.getId(), source.getEntryDate()))
+                .setScale(2, RoundingMode.HALF_UP));
         generated.setTargetValue(
                 targetHistoryService.getEffectiveTarget(mapping.getTargetGoalId(), source.getEntryDate()));
         // The counting choice lives on the source entry only.
@@ -296,6 +301,12 @@ public class ActivityMappingService {
      * Project source entries that have no generated entry yet. Entries
      * that explicitly opted out are never projected, whatever triggered
      * the backfill (mapping creation, update or re-enabling).
+     *
+     * <p>Conscious trade-off: this issues a few queries per source entry
+     * (existing projection, effective coefficient, target snapshot).
+     * Fine at single-user scale where backfill runs rarely over tens of
+     * entries; batch-loading coefficients and projections would be the
+     * scaling path if that ever changes.
      */
     private void backfill(ActivityMapping mapping) {
         for (DailyEntry source : dailyEntryRepository.findByGoalIdAndSourceEntryIdIsNull(mapping.getSourceGoalId())) {

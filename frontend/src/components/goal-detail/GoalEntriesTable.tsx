@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useActivityMappings } from '../../hooks/useActivityMappings';
 import { useGoals } from '../../hooks/useGoals';
 import type { DailyEntry, Goal } from '../../types';
-import { convertedValue, enabledMappingForGoal } from '../../utils/activity';
+import { conversionPreview, enabledMappingForGoal } from '../../utils/activity';
 import { derivePeriodEquivalents, effectiveHistoryEntry } from '../../utils/goalMath';
 import { formatNumber } from '../../utils/format';
 import { formatDate, todayISO } from '../../utils/date';
@@ -111,8 +111,7 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
   );
   const targetGoalName = targetGoal?.name;
   const previewLabel = (form: RowForm): string | null => {
-    if (!mapping || !form.countTowardTarget || !form.value.trim()) return null;
-    const converted = convertedValue(mapping, Number(form.value));
+    const converted = conversionPreview(mapping, form.value, form.countTowardTarget);
     return converted == null
       ? null
       : `= ${formatNumber(converted)}${targetGoal ? ` ${targetGoal.unit}` : ''}`;
@@ -297,11 +296,6 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
                         />
                         Count toward {targetGoalName ?? 'target goal'}
                       </label>
-                      {previewLabel(editForm) ? (
-                        <span className="text-xs text-[var(--text-muted)]">
-                          {previewLabel(editForm)}
-                        </span>
-                      ) : null}
                       {previewLabel(addForm) ? (
                         <span className="text-xs text-[var(--text-muted)]">
                           {previewLabel(addForm)}
@@ -413,6 +407,11 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
                         />
                         Count toward {targetGoalName ?? 'target goal'}
                       </label>
+                      {previewLabel(editForm) ? (
+                        <span className="text-xs text-[var(--text-muted)]">
+                          {previewLabel(editForm)}
+                        </span>
+                      ) : null}
                     </div>
                   ) : null}
                     </td>

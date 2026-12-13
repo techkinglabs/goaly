@@ -24,6 +24,13 @@ shown per week, month and year.
   their source entry, never directly. Counting can be switched off per
   entry (`countTowardTarget: false`); the opt-out is stored on the
   entry, so backfilling or re-enabling a mapping never resurrects it.
+  Disabling a mapping (`enabled: false`) stops new projections but
+  keeps existing generated entries, and they keep syncing when their
+  source entry is edited — disabling must not erase history. Deleting
+  the mapping removes its generated entries; source entries remain.
+  Backfilling existing entries issues a few queries per entry, a
+  conscious trade-off at single-user scale; batch-loading coefficients
+  and projections would be the scaling path.
 - Cumulative progress chart with ideal-path and target lines; the
   denominator is fixed per period, so the percentage never falls.
 - Server-side pagination, filtering and sorting of entries — the client

@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useActivityMappings } from '../hooks/useActivityMappings';
 import type { DailyEntry, DailyEntryPayload, Goal } from '../types';
-import { convertedValue, enabledMappingForGoal } from '../utils/activity';
+import { conversionPreview, enabledMappingForGoal } from '../utils/activity';
 import { todayISO } from '../utils/date';
 import { formatNumber } from '../utils/format';
 import { dailyEntryFormSchema, validate, type DailyEntryFormValues } from '../validation/schemas';
@@ -80,13 +80,10 @@ const DailyEntryForm: React.FC<DailyEntryFormProps> = ({
   );
   const targetUnit = targetGoal && 'unit' in targetGoal ? targetGoal.unit : '';
 
-  const preview = useMemo(() => {
-    if (!mapping || !countTowardTarget) return null;
-    return convertedValue(
-      mapping,
-      values.actualValue.trim() ? Number(values.actualValue) : null
-    );
-  }, [mapping, countTowardTarget, values.actualValue]);
+  const preview = useMemo(
+    () => conversionPreview(mapping, values.actualValue, countTowardTarget),
+    [mapping, countTowardTarget, values.actualValue]
+  );
 
   const setField = useCallback(
     <K extends keyof DailyEntryFormValues>(field: K, value: DailyEntryFormValues[K]) => {

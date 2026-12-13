@@ -124,6 +124,19 @@ class ActivityMappingServiceTest {
     }
 
     @Test
+    void projectionRoundsToTwoDecimalsHalfUp() {
+        when(mappingRepository.findBySourceGoalId(1L)).thenReturn(Optional.of(mapping(true)));
+        // 300 * 20.000017 = 6000.0051 -> 6000.01 at scale 2, HALF_UP.
+        stubCoefficient("20.000017");
+
+        service.onEntryCreated(sourceEntry(), null);
+
+        ArgumentCaptor<DailyEntry> captor = ArgumentCaptor.forClass(DailyEntry.class);
+        verify(dailyEntryRepository).save(captor.capture());
+        assertEquals(new BigDecimal("6000.01"), captor.getValue().getActualValue());
+    }
+
+    @Test
     void createOptOutAndDisabledMappingDoNotProject() {
         when(mappingRepository.findBySourceGoalId(1L)).thenReturn(Optional.of(mapping(true)));
         DailyEntry optedOut = sourceEntry();

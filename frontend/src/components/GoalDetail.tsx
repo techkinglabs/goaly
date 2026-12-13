@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import type { ChartRange, DailyEntry, DailyEntryPayload, Goal } from '../types';
 import { useTargetHistory } from '../hooks/useTargetHistory';
 import { useEntryPage, useGoalWeeklySummary } from '../hooks/useEntryPage';
@@ -6,7 +6,9 @@ import { useAsyncAction } from '../hooks/useAsyncAction';
 import { derivePeriodEquivalents, effectiveHistoryEntry } from '../utils/goalMath';
 import { todayISO } from '../utils/date';
 import GoalEntriesTable, { type InlineEntryValues } from './goal-detail/GoalEntriesTable';
-import GoalProgressChart from './goal-detail/GoalProgressChart';
+// Lazy: the progress chart pulls in Recharts. Splitting it out keeps the
+// initial bundle free of the charting library until a goal detail opens.
+const GoalProgressChart = lazy(() => import('./goal-detail/GoalProgressChart'));
 import GoalStats from './goal-detail/GoalStats';
 import GoalTargetHistory from './goal-detail/GoalTargetHistory';
 
@@ -146,12 +148,18 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
     <div>
       <GoalStats goal={goal} weeklySummary={weeklySummaryQuery.data} />
 
-      <GoalProgressChart
-        goal={goal}
-        range={range}
-        onRangeChange={setRange}
-        isDarkMode={isDarkMode}
-      />
+      <Suspense
+        fallback={
+          <div className="card mb-6 p-4 text-sm text-[var(--text-muted)]">Loading chart…</div>
+        }
+      >
+        <GoalProgressChart
+          goal={goal}
+          range={range}
+          onRangeChange={setRange}
+          isDarkMode={isDarkMode}
+        />
+      </Suspense>
 
       <GoalTargetHistory
         goal={goal}

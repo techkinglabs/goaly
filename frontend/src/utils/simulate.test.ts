@@ -21,12 +21,12 @@ const entries: DailyEntry[] = [
   { id: 1, goalId: 1, entryDate: '2026-10-05', actualValue: 30, targetValue: 60, note: 'Test entry' },
 ];
 
-describe('Simulate chart tab data flow', () => {
+describe('buildProgressSeries with mocked today', () => {
   beforeEach(() => {
     vi.resetModules();
   });
 
-  it('week range returns non-empty points', async () => {
+  it('week range returns seven daily points starting Monday', async () => {
     vi.doMock('../utils/date', async () => {
       const actual = await vi.importActual<typeof import('../utils/date')>('../utils/date');
       return {
@@ -41,12 +41,11 @@ describe('Simulate chart tab data flow', () => {
 
     const { buildProgressSeries: fn } = await import('./goalMath');
     const points = fn(entries, goal, 'week');
-    console.log('points:', JSON.stringify(points, null, 2));
     expect(points.length).toBe(7);
     expect(points[0].entryDate).toBe('2026-10-05');
   });
 
-  it('all range returns non-empty points', async () => {
+  it('all range returns points for the entry history', async () => {
     vi.doMock('../utils/date', async () => {
       const actual = await vi.importActual<typeof import('../utils/date')>('../utils/date');
       return {
@@ -61,7 +60,6 @@ describe('Simulate chart tab data flow', () => {
 
     const { buildProgressSeries: fn } = await import('./goalMath');
     const points = fn(entries, goal, 'all');
-    console.log('all points:', JSON.stringify(points, null, 2));
     expect(points.length).toBeGreaterThan(0);
   });
 });

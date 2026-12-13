@@ -1,11 +1,8 @@
 package org.techkinglabs.config;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
-import org.springframework.web.servlet.config.annotation.CorsRegistration;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.Arrays;
@@ -13,24 +10,30 @@ import java.util.Arrays;
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    private static final Logger log = LoggerFactory.getLogger(WebConfig.class);
+    private final String[] allowedOrigins;
 
-    @Value("${app.cors.allowed-origins:}")
-    private String[] allowedOrigins;
+    public WebConfig(@Value("${app.cors.allowed-origins:}") String[] allowedOrigins) {
+        this.allowedOrigins = allowedOrigins;
+    }
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        CorsRegistration registration = registry.addMapping("/api/**")
-                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-                .maxAge(3600);
-
-        if (Arrays.stream(allowedOrigins).anyMatch(o -> o!= null &&!o.isBlank() &&!o.trim().isEmpty())) {
-            registration.allowedOrigins(allowedOrigins);
-            registration.allowCredentials(true);
-        } else {
-            log.warn("No CORS origins configured (app.cors.allowed-origins). Falling back to wildcard with credentials disabled.");
-            registration.allowedOriginPatterns("*");
-            registration.allowCredentials(false);
+        String[] origins = Arrays.stream(allowedOrigins == null ? new String[0] : allowedOrigins)
+                .filter(origin -> origin != null && !origin.isBlank())
+                .map(String::trim)
+                .toArray(String[]::new);
+        if (origins.length == 0) {
+            // No origins configured: register no CORS mapping at all.
+            // The frontend is served same-origin through nginx, so CORS
+            // is only needed for a separately hosted dev frontend.
+            // A wildcard fallback would let any website in the user's
+            // browser call this unauthenticated API.
+            return;
         }
+        registry.addMapping("/api/**")
+                .allowedOrigins(origins)
+                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                .allowCredentials(true)
+                .maxAge(3600);
     }
 }
