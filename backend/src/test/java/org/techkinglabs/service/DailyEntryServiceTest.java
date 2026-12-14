@@ -57,7 +57,7 @@ class DailyEntryServiceTest {
         entry.setTargetValue(new BigDecimal("8"));
 
         when(targetHistoryService.getEffectiveTarget(entry.getGoalId(), entry.getEntryDate())).thenReturn(new BigDecimal("12"));
-        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
+        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc", org.techkinglabs.model.GoalPriority.MEDIUM)));
         when(dailyEntryRepository.save(entry)).thenReturn(entry);
 
         DailyEntry result = dailyEntryService.createDailyEntry(entry);
@@ -78,7 +78,7 @@ class DailyEntryServiceTest {
         // No target covers the date (pause): snapshot must be null,
         // the entry is still accepted.
         when(targetHistoryService.getEffectiveTarget(1L, entry.getEntryDate())).thenReturn(null);
-        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
+        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc", org.techkinglabs.model.GoalPriority.MEDIUM)));
         when(dailyEntryRepository.save(entry)).thenReturn(entry);
 
         DailyEntry result = dailyEntryService.createDailyEntry(entry);
@@ -117,7 +117,7 @@ class DailyEntryServiceTest {
         updates.setActualValue(new BigDecimal("7"));
 
         when(dailyEntryRepository.findById(5L)).thenReturn(Optional.of(existing));
-        when(goalRepository.findById(updates.getGoalId())).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
+        when(goalRepository.findById(updates.getGoalId())).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc", org.techkinglabs.model.GoalPriority.MEDIUM)));
         when(targetHistoryService.getEffectiveTarget(updates.getGoalId(), updates.getEntryDate())).thenReturn(new BigDecimal("9"));
         when(dailyEntryRepository.save(existing)).thenReturn(existing);
 
@@ -146,7 +146,7 @@ class DailyEntryServiceTest {
         updates.setActualValue(new BigDecimal("3"));
 
         when(dailyEntryRepository.findById(10L)).thenReturn(Optional.of(moving));
-        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
+        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc", org.techkinglabs.model.GoalPriority.MEDIUM)));
         when(targetHistoryService.getEffectiveTarget(1L, LocalDate.of(2026, 1, 1)))
                 .thenReturn(new BigDecimal("9"));
         when(dailyEntryRepository.save(moving)).thenReturn(moving);
@@ -189,7 +189,7 @@ class DailyEntryServiceTest {
         entry.setEntryDate(LocalDate.of(2026, 1, 2));
         entry.setActualValue(new BigDecimal("5"));
 
-        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
+        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc", org.techkinglabs.model.GoalPriority.MEDIUM)));
         when(targetHistoryService.getEffectiveTarget(1L, entry.getEntryDate())).thenReturn(new BigDecimal("9"));
         when(dailyEntryRepository.save(entry)).thenReturn(entry);
 
@@ -253,7 +253,7 @@ class DailyEntryServiceTest {
         entry.setActualValue(new BigDecimal("300"));
         entry.setNote("30 min");
 
-        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc")));
+        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc", org.techkinglabs.model.GoalPriority.MEDIUM)));
         when(targetHistoryService.getEffectiveTarget(1L, entry.getEntryDate())).thenReturn(new BigDecimal("9"));
         when(dailyEntryRepository.save(entry)).thenReturn(entry);
         when(dailyEntryRepository.findById(5L)).thenReturn(Optional.of(entry));

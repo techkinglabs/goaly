@@ -8,6 +8,7 @@ import org.techkinglabs.dto.TargetHistoryResponse;
 import org.techkinglabs.entity.Tag;
 import org.techkinglabs.entity.Goal;
 import org.techkinglabs.entity.TargetHistory;
+import org.techkinglabs.model.GoalPriority;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -42,6 +43,9 @@ public class GoalMapper {
             goal.isEffectivelyActive(targetHistory, today),
             goal.isActive(),
             goal.getDescription(),
+            // Never null in the database (V9); the fallback only covers
+            // an in-memory goal whose priority was explicitly nulled.
+            goal.getPriority() != null ? goal.getPriority() : GoalPriority.MEDIUM,
             history,
             tags == null ? List.of() : tags.stream().map(t -> new TagResponse(t.getId(), t.getName(), t.getColor())).toList()
         );
@@ -66,6 +70,8 @@ public class GoalMapper {
         goal.setUnit(request.unit());
         goal.setActive(request.active() != null ? request.active() : true);
         goal.setDescription(request.description());
+        // Absent/null priority on create defaults to MEDIUM.
+        goal.setPriority(request.priority() != null ? request.priority() : GoalPriority.MEDIUM);
         return goal;
     }
 
@@ -77,5 +83,11 @@ public class GoalMapper {
             goal.setActive(request.active());
         }
         goal.setDescription(request.description());
+        // Absent/null priority on update preserves the stored value:
+        // a client that does not know about priority must not reset
+        // a HIGH goal to the MEDIUM default.
+        if (request.priority() != null) {
+            goal.setPriority(request.priority());
+        }
     }
 }

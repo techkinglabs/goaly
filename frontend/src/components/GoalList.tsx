@@ -1,5 +1,7 @@
 import React, { useCallback } from 'react';
-import type { Goal } from '../types';
+import type { Goal, GoalPriority } from '../types';
+import { GOAL_PRIORITY_LABELS } from '../types';
+import { goalPriority } from '../utils/priority';
 import { effectiveGoalTarget, effectiveGoalPeriod, periodLabel, progressBarClass } from '../utils/goalMath';
 import { formatNumber, formatPercent } from '../utils/format';
 import GoalStatusDot from './ui/GoalStatusDot';
@@ -22,6 +24,26 @@ interface GoalListProps {
   emptyTitle?: string;
   emptyDescription?: string;
 }
+
+/**
+ * Monochrome priority badge: emphasis, not colour, carries the level
+ * (High is darkest/boldest, Low faintest), matching the neutral chrome.
+ */
+const PRIORITY_BADGE_CLASS: Record<GoalPriority, string> = {
+  HIGH: 'border-[var(--text-primary)] font-semibold text-[var(--text-primary)]',
+  MEDIUM: 'border-[var(--border-strong)] font-medium text-[var(--text-secondary)]',
+  LOW: 'border-[var(--border)] font-medium text-[var(--text-muted)]',
+};
+
+const PriorityBadge: React.FC<{ priority: GoalPriority }> = ({ priority }) => (
+  <span
+    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs ${PRIORITY_BADGE_CLASS[priority]}`}
+    aria-label={`Priority: ${GOAL_PRIORITY_LABELS[priority]}`}
+    title={`Priority: ${GOAL_PRIORITY_LABELS[priority]}`}
+  >
+    {GOAL_PRIORITY_LABELS[priority]}
+  </span>
+);
 
 interface GoalListItemProps {
   goal: Goal;
@@ -110,13 +132,12 @@ const GoalListItem = React.memo<GoalListItemProps>(
           </div>
         </div>
 
-        {goal.tags && goal.tags.length > 0 ? (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {goal.tags.map((tag) => (
-              <TagChip key={tag.id} tag={tag} />
-            ))}
-          </div>
-        ) : null}
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <PriorityBadge priority={goalPriority(goal)} />
+          {goal.tags?.map((tag) => (
+            <TagChip key={tag.id} tag={tag} />
+          ))}
+        </div>
 
         <div className="mt-2">
           <div

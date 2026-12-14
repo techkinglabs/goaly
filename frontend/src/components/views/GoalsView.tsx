@@ -10,6 +10,7 @@ import Modal from '../ui/Modal';
 import TagChip from '../ui/TagChip';
 import { useTags } from '../../hooks/useTags';
 import { filterGoalsByTags, toggleTagSelection } from '../../utils/tags';
+import { sortGoalsByPriority } from '../../utils/priority';
 import { PlusIcon } from '../ui/icons';
 
 interface GoalsViewProps {
@@ -70,8 +71,11 @@ const GoalsView: React.FC<GoalsViewProps> = ({
     () => selectedTagIds.filter((id) => tags.some((tag) => tag.id === id)),
     [selectedTagIds, tags]
   );
+  // Active/inactive filtering happens server-side (the goals prop),
+  // tag OR-filtering here; priority ordering applies last, within
+  // whatever list remains visible.
   const visibleGoals = useMemo(
-    () => filterGoalsByTags(goals, activeTagIds),
+    () => sortGoalsByPriority(filterGoalsByTags(goals, activeTagIds)),
     [goals, activeTagIds]
   );
 

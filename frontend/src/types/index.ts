@@ -7,6 +7,15 @@ export type GoalPeriod = (typeof GOAL_PERIODS)[number];
 export const TARGET_PERIODS = ['DAY', 'WEEK', 'MONTH', 'YEAR'] as const;
 export type TargetPeriod = (typeof TARGET_PERIODS)[number];
 
+export const GOAL_PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'] as const;
+export type GoalPriority = (typeof GOAL_PRIORITIES)[number];
+
+export const GOAL_PRIORITY_LABELS: Record<GoalPriority, string> = {
+  HIGH: 'High',
+  MEDIUM: 'Medium',
+  LOW: 'Low',
+};
+
 export const GOAL_FILTERS = ['active', 'inactive', 'all'] as const;
 export type GoalFilter = (typeof GOAL_FILTERS)[number];
 
@@ -44,6 +53,8 @@ export interface Goal {
   /** Stored manual switch; edit forms must seed from this, not from derived active. */
   manualActive?: boolean;
   description?: string;
+  /** Verbal priority; absent only from an older API/cache — treat as MEDIUM. */
+  priority?: GoalPriority;
   targetHistory?: TargetHistoryEntry[];
   tags?: Tag[];
 }
@@ -106,6 +117,11 @@ export interface GoalPayload {
    * empty array clears them; the goal form always sends the full set.
    */
   tagIds?: number[];
+  /**
+   * On create, omitting it defaults to MEDIUM; on update, omitting it
+   * leaves the stored priority unchanged. The goal form always sends it.
+   */
+  priority?: GoalPriority;
 }
 
 export interface DailyEntryPayload {

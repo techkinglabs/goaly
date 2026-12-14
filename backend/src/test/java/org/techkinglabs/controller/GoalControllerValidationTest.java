@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 class GoalControllerValidationTest {
 
@@ -116,5 +117,66 @@ class GoalControllerValidationTest {
                     .andReturn();
             assertThat(result.getResponse().getStatus()).as(json).isEqualTo(400);
         }
+    }
+
+    @Test
+    void invalidPriorityShouldReturn400OnCreateAndUpdate() throws Exception {
+        GoalController controller = new GoalController(mock(GoalService.class), mock(TargetHistoryService.class), mock(TagService.class), Clock.systemUTC());
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .setMessageConverters(new org.springframework.http.converter.json.JacksonJsonHttpMessageConverter())
+                .build();
+
+        String create = "{\"name\":\"Run\",\"unit\":\"km\",\"initialTargetValue\":5,\"initialPeriod\":\"WEEK\",\"priority\":\"URGENT\"}";
+        assertThat(mockMvc.perform(post("/api/goals")
+                        .contentType(MediaType.APPLICATION_JSON).content(create))
+                .andReturn().getResponse().getStatus()).isEqualTo(400);
+
+        String update = "{\"name\":\"Run\",\"unit\":\"km\",\"priority\":\"URGENT\"}";
+        assertThat(mockMvc.perform(put("/api/goals/1")
+                        .contentType(MediaType.APPLICATION_JSON).content(update))
+                .andReturn().getResponse().getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    void explicitPriorityReachesServiceAndAbsentDefaultsToMedium() throws Exception {
+        GoalService goalService = mock(GoalService.class);
+        TargetHistoryService targetHistoryService = mock(TargetHistoryService.class);
+        GoalController controller = new GoalController(goalService, targetHistoryService, mock(TagService.class), Clock.systemUTC());
+        Goal createdGoal = new Goal();
+        createdGoal.setId(1L);
+        createdGoal.setName("Run");
+        createdGoal.setUnit("km");
+        when(goalService.createGoal(any(Goal.class), any(), any(), any())).thenReturn(createdGoal);
+        when(targetHistoryService.getTargetHistory(1L)).thenReturn(List.of());
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .setMessageConverters(new org.springframework.http.converter.json.JacksonJsonHttpMessageConverter())
+                .build();
+
+        org.mockito.ArgumentCaptor<Goal> captor =
+                org.mockito.ArgumentCaptor.forClass(Goal.class);
+
+        MvcResult high = mockMvc.perform(post("/api/goals")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Run\",\"unit\":\"km\",\"initialTargetValue\":5,\"initialPeriod\":\"WEEK\",\"priority\":\"HIGH\"}"))
+                .andReturn();
+        assertThat(high.getResponse().getStatus()).isEqualTo(201);
+        org.mockito.Mockito.verify(goalService).createGoal(captor.capture(), any(), any(), any());
+        assertThat(captor.getValue().getPriority())
+                .isEqualTo(org.techkinglabs.model.GoalPriority.HIGH);
+
+        org.mockito.Mockito.clearInvocations(goalService);
+        MvcResult absent = mockMvc.perform(post("/api/goals")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Run\",\"unit\":\"km\",\"initialTargetValue\":5,\"initialPeriod\":\"WEEK\"}"))
+                .andReturn();
+        assertThat(absent.getResponse().getStatus()).isEqualTo(201);
+        org.mockito.Mockito.verify(goalService).createGoal(captor.capture(), any(), any(), any());
+        assertThat(captor.getValue().getPriority())
+                .isEqualTo(org.techkinglabs.model.GoalPriority.MEDIUM);
+        // The response always carries a priority, never null.
+        assertThat(absent.getResponse().getContentAsString())
+                .contains("\"priority\":\"MEDIUM\"");
     }
 }

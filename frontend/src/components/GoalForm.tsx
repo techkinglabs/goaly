@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
-import type { Goal, GoalPayload, GoalPeriod } from '../types';
-import { PREDEFINED_UNITS, GOAL_PERIODS } from '../types';
+import type { Goal, GoalPayload, GoalPeriod, GoalPriority } from '../types';
+import { PREDEFINED_UNITS, GOAL_PERIODS, GOAL_PRIORITIES, GOAL_PRIORITY_LABELS } from '../types';
 import { goalFormSchema, validate, type GoalFormValues } from '../validation/schemas';
 import FieldError from './ui/FieldError';
 import TagPicker from './TagPicker';
@@ -26,6 +26,7 @@ function buildInitialValues(goal?: Goal): GoalFormValues {
       isCustomUnit: false,
       active: true,
       description: '',
+      priority: 'MEDIUM',
       targetValue: '',
       period: 'WEEK' as GoalPeriod,
     };
@@ -41,6 +42,9 @@ function buildInitialValues(goal?: Goal): GoalFormValues {
     // false for a paused goal, which would archive it on save.
     active: goal.manualActive ?? goal.active,
     description: goal.description ?? '',
+    // Seed from the stored priority so saving an edit without touching
+    // the selector sends the same value back instead of resetting it.
+    priority: goal.priority ?? 'MEDIUM',
     targetValue: '',
     period: 'WEEK' as GoalPeriod,
   };
@@ -110,6 +114,7 @@ const GoalForm: React.FC<GoalFormProps> = ({
         unit: result.data.unit,
         active: result.data.active,
         description: result.data.description,
+        priority: result.data.priority,
         initialTargetValue: result.data.initialTargetValue,
         initialPeriod: result.data.initialPeriod,
         tagIds: selectedTagIds,
@@ -183,35 +188,6 @@ const GoalForm: React.FC<GoalFormProps> = ({
         ) : null}
       </div>
 
-      <div className="mb-4">
-        <label className="flex items-center">
-          <input
-            type="checkbox"
-            checked={values.active}
-            onChange={(event) => setField('active', event.target.checked)}
-            className="mr-2 rounded accent-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]"
-          />
-          <span className="text-sm text-[var(--text-secondary)]">Active Goal</span>
-        </label>
-        <p className="mt-1 text-xs text-[var(--text-muted)]">
-          Manual switch: unchecking archives the goal. A goal also shows as inactive while its
-          target is paused or ended (Valid To in the past), even when this stays checked.
-        </p>
-      </div>
-
-      <div className="mb-4">
-        <label className="form-label" htmlFor="goal-description">
-          Description
-        </label>
-        <textarea
-          id="goal-description"
-          value={values.description}
-          onChange={(event) => setField('description', event.target.value)}
-          className="form-input"
-          rows={3}
-        />
-      </div>
-
       {mode === 'create' ? (
         <>
           <div className="mb-4">
@@ -254,11 +230,61 @@ const GoalForm: React.FC<GoalFormProps> = ({
       ) : null}
 
       <div className="mb-4">
+        <label className="form-label" htmlFor="goal-priority">
+          Priority
+        </label>
+        <select
+          id="goal-priority"
+          value={values.priority}
+          onChange={(event) => setField('priority', event.target.value as GoalPriority)}
+          className="form-input"
+        >
+          {GOAL_PRIORITIES.map((priority) => (
+            <option key={priority} value={priority}>
+              {GOAL_PRIORITY_LABELS[priority]}
+            </option>
+          ))}
+        </select>
+        <p className="mt-1 text-xs text-[var(--text-muted)]">
+          The goal list sorts High first, then Medium, then Low.
+        </p>
+      </div>
+
+      <div className="mb-4">
         <span className="form-label">Tags</span>
         <TagPicker selectedTagIds={selectedTagIds} onChange={setSelectedTagIds} />
         <p className="mt-1 text-xs text-[var(--text-muted)]">
           A goal can have several tags at once, e.g. Health and Outdoor.
         </p>
+      </div>
+
+      <div className="mb-4">
+        <label className="flex items-center">
+          <input
+            type="checkbox"
+            checked={values.active}
+            onChange={(event) => setField('active', event.target.checked)}
+            className="mr-2 rounded accent-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]"
+          />
+          <span className="text-sm text-[var(--text-secondary)]">Active Goal</span>
+        </label>
+        <p className="mt-1 text-xs text-[var(--text-muted)]">
+          Manual switch: unchecking archives the goal. A goal also shows as inactive while its
+          target is paused or ended (Valid To in the past), even when this stays checked.
+        </p>
+      </div>
+
+      <div className="mb-4">
+        <label className="form-label" htmlFor="goal-description">
+          Description
+        </label>
+        <textarea
+          id="goal-description"
+          value={values.description}
+          onChange={(event) => setField('description', event.target.value)}
+          className="form-input"
+          rows={3}
+        />
       </div>
 
       <FieldError message={errors._form} />

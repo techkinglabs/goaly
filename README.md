@@ -35,6 +35,14 @@ shown per week, month and year.
   does not null snapshots.
 - Multiple daily entries per goal and day (morning walk + evening skating
   are two entries, summed by the chart).
+- Priority: each goal is High, Medium or Low (verbal, not numeric).
+  Existing goals and create requests that omit it default to Medium;
+  on update an absent/null `priority` leaves the stored value
+  unchanged (an old client cannot reset it), an explicit value
+  replaces it, and an unknown value is rejected with 400. The goal
+  list sorts High first, then Medium, then Low — by name within a
+  level — inside whatever the active/inactive and tag filters leave
+  visible; paused/inactive goals follow the same rule.
 - Tags: a goal can carry several coloured tags at once (Health, Outdoor,
   Daily) — many-to-many, not a single group. Tag names are unique
   case-insensitively. The goal list filters by tag with OR semantics
@@ -169,7 +177,8 @@ npm run dev
 
 - `GET /api/goals`, `POST /api/goals` (initial target value and period are
   required), `PUT /api/goals/{id}`, `DELETE /api/goals/{id}` — goal
-  payloads accept `tagIds`, responses include the goal's `tags`
+  payloads accept `tagIds` and `priority`, responses include the
+  goal's `tags` and `priority`
 - `GET /api/tags`, `POST /api/tags`, `PUT/DELETE /api/tags/{id}` — tag
   management (`name`, hex `color`); duplicate names (any case) are 400
 - `POST /api/goals/{id}/target`, `PUT/DELETE /api/goals/{id}/target/{historyId}`

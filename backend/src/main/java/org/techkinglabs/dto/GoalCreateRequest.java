@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
+import org.techkinglabs.model.GoalPriority;
 import org.techkinglabs.model.Period;
 import java.math.BigDecimal;
 
@@ -22,5 +23,8 @@ public record GoalCreateRequest(
     @Positive(message = "Initial target value must be positive") BigDecimal initialTargetValue,
     @NotNull(message = "Initial target period is required") Period initialPeriod,
     // Optional: tags to assign at creation. Null/absent means none.
-    List<@NotNull @Positive Long> tagIds
+    List<@NotNull @Positive Long> tagIds,
+    // Optional: null/absent defaults to MEDIUM. An unknown value is
+    // rejected as 400 by enum deserialization, like initialPeriod.
+    GoalPriority priority
 ) {}

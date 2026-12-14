@@ -1,14 +1,18 @@
 package org.techkinglabs.mapper;
 
 import org.junit.jupiter.api.Test;
+import org.techkinglabs.dto.GoalCreateRequest;
+import org.techkinglabs.dto.GoalRequest;
 import org.techkinglabs.entity.Goal;
 import org.techkinglabs.entity.TargetHistory;
+import org.techkinglabs.model.GoalPriority;
 import org.techkinglabs.model.Period;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -70,6 +74,54 @@ class GoalMapperTest {
                 List.of(history("2026-02-01", null)), TODAY);
         assertFalse(response.active());
         assertFalse(response.manualActive());
+    }
+
+    @Test
+    void newGoalDefaultsToMediumPriority() {
+        assertEquals(GoalPriority.MEDIUM, new Goal().getPriority());
+    }
+
+    @Test
+    void createWithoutPriorityDefaultsToMedium() {
+        Goal created = GoalMapper.toEntity(new GoalCreateRequest(
+                "Run", "km", null, null, new BigDecimal("5"), Period.WEEK, null, null));
+        assertEquals(GoalPriority.MEDIUM, created.getPriority());
+    }
+
+    @Test
+    void createWithExplicitPriorityKeepsIt() {
+        Goal created = GoalMapper.toEntity(new GoalCreateRequest(
+                "Run", "km", null, null, new BigDecimal("5"), Period.WEEK, null,
+                GoalPriority.HIGH));
+        assertEquals(GoalPriority.HIGH, created.getPriority());
+    }
+
+    @Test
+    void updateWithoutPriorityPreservesStoredPriority() {
+        // An old client that sends no priority must not reset HIGH.
+        Goal existing = goal(true);
+        existing.setPriority(GoalPriority.HIGH);
+        GoalMapper.updateEntityFromRequest(
+                new GoalRequest("Steps daily", "steps", true, null, null, null), existing);
+        assertEquals(GoalPriority.HIGH, existing.getPriority());
+        assertEquals("Steps daily", existing.getName());
+    }
+
+    @Test
+    void updateWithExplicitPriorityReplacesIt() {
+        Goal existing = goal(true);
+        existing.setPriority(GoalPriority.HIGH);
+        GoalMapper.updateEntityFromRequest(
+                new GoalRequest("Steps", "steps", true, null, null, GoalPriority.LOW), existing);
+        assertEquals(GoalPriority.LOW, existing.getPriority());
+    }
+
+    @Test
+    void responseCarriesPriority() {
+        Goal g = goal(true);
+        g.setPriority(GoalPriority.LOW);
+        assertEquals(GoalPriority.LOW,
+                GoalMapper.toResponse(g, List.of(), TODAY).priority());
     }
 
     @Test

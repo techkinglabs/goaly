@@ -7,7 +7,7 @@
  * previously produced targetValue=0 and division by zero downstream).
  */
 import { z } from 'zod';
-import { GOAL_PERIODS, TARGET_PERIODS, type GoalPeriod } from '../types';
+import { GOAL_PERIODS, GOAL_PRIORITIES, TARGET_PERIODS, type GoalPeriod, type GoalPriority } from '../types';
 import { isValidISODate } from '../utils/date';
 
 /** Required numeric string -> number. Rejects '', whitespace and non-numerics. */
@@ -83,6 +83,7 @@ export interface GoalFormValues {
   isCustomUnit: boolean;
   active: boolean;
   description: string;
+  priority: GoalPriority;
   targetValue: string;
   period: GoalPeriod;
 }
@@ -96,6 +97,7 @@ export function goalFormSchema(mode: 'create' | 'edit') {
     isCustomUnit: z.boolean(),
     active: z.boolean(),
     description: z.string().trim(),
+    priority: z.enum(GOAL_PRIORITIES),
     // A new goal requires an initial target; editing never touches it.
     targetValue:
       mode === 'create'
@@ -117,6 +119,7 @@ export function goalFormSchema(mode: 'create' | 'edit') {
       unit: resolvedUnit,
       active: values.active,
       description: values.description,
+      priority: values.priority,
       initialTargetValue: values.targetValue,
       initialPeriod: values.period,
     };

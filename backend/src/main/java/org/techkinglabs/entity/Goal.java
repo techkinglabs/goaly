@@ -3,6 +3,7 @@ package org.techkinglabs.entity;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
+import org.techkinglabs.model.GoalPriority;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -31,6 +32,12 @@ public class Goal {
 
     @Column(name = "description")
     private String description;
+
+    // Verbal priority; MEDIUM is the default for new goals and for
+    // rows that predate V9 (the migration fills them the same way).
+    @Enumerated(EnumType.STRING)
+    @Column(name = "priority", nullable = false)
+    private GoalPriority priority = GoalPriority.MEDIUM;
 
     /**
      * Derived active state: the manual flag AND a target covering
