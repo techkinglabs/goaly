@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DailyEntryPayload, Goal, GoalFilter, GoalPayload } from '../../types';
 import { GOAL_FILTERS, GOAL_FILTER_LABELS } from '../../types';
 import GoalDetail from '../GoalDetail';
@@ -14,12 +14,9 @@ import { filterGoalsBySearch } from '../../utils/goalSearch';
 import {
   GOAL_SORT_LABELS,
   GOAL_SORT_MODES,
-  isGoalSortDirection,
-  isGoalSortMode,
+  resolveStoredGoalSort,
   sortDirectionDescription,
   sortGoals,
-  type GoalSortDirection,
-  type GoalSortMode,
 } from '../../utils/goalSort';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import { ArrowDownIcon, ArrowUpIcon, CloseIcon, PlusIcon } from '../ui/icons';
@@ -82,23 +79,37 @@ const GoalsView: React.FC<GoalsViewProps> = ({
     () => selectedTagIds.filter((id) => tags.some((tag) => tag.id === id)),
     [selectedTagIds, tags]
   );
-  // Sort choice persists across reloads; a stale/foreign stored
-  // value falls back to priority, the default ordering.
+  // Sort choice persists across reloads. Selector labels are neutral
+  // (Priority / Name / Created) and the direction toggle owns the
+  // actual order ('default' = the mode's natural order, e.g. Priority
+  // highest first); switching mode resets it. Legacy stored modes
+  // 'newest'/'oldest' migrate to Created default/reversed, and an
+  // unrecognised value falls back to Priority.
   const [storedSortMode, setStoredSortMode] = usePersistedState<string>(
     'goaly.goalSortMode',
     'priority'
   );
-  const sortMode: GoalSortMode = isGoalSortMode(storedSortMode) ? storedSortMode : 'priority';
-  // Direction is relative to the mode ('default' = its natural order,
-  // e.g. Priority highest first); switching mode resets it so a mode
-  // always starts from its natural order. Persisted like the mode.
   const [storedSortDirection, setStoredSortDirection] = usePersistedState<string>(
     'goaly.goalSortDirection',
     'default'
   );
-  const sortDirection: GoalSortDirection = isGoalSortDirection(storedSortDirection)
-    ? storedSortDirection
-    : 'default';
+  const { mode: sortMode, direction: sortDirection } = resolveStoredGoalSort(
+    storedSortMode,
+    storedSortDirection
+  );
+  // Write the migrated/canonical values back once, so storage stops
+  // carrying retired modes and later toggles are not re-migrated.
+  useEffect(() => {
+    if (storedSortMode !== sortMode) setStoredSortMode(sortMode);
+    if (storedSortDirection !== sortDirection) setStoredSortDirection(sortDirection);
+  }, [
+    storedSortMode,
+    storedSortDirection,
+    sortMode,
+    sortDirection,
+    setStoredSortMode,
+    setStoredSortDirection,
+  ]);
   const handleSortModeChange = useCallback(
     (mode: string) => {
       setStoredSortMode(mode);
@@ -229,9 +240,10 @@ const GoalsView: React.FC<GoalsViewProps> = ({
             </select>
             <button
               type="button"
-              onClick={() =>
-                setStoredSortDirection(sortDirection === 'reversed' ? 'default' : 'reversed')
-              }
+              onClick={() => {
+                setStoredSortMode(sortMode);
+                setStoredSortDirection(sortDirection === 'reversed' ? 'default' : 'reversed');
+              }}
               aria-pressed={sortDirection === 'reversed'}
               aria-label={`Sort direction: ${sortDirectionDescription(sortMode, sortDirection)}. Activate to reverse.`}
               title={`${sortDirectionDescription(sortMode, sortDirection)} — click to reverse`}
