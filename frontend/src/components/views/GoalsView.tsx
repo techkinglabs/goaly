@@ -10,7 +10,14 @@ import Modal from '../ui/Modal';
 import TagChip from '../ui/TagChip';
 import { useTags } from '../../hooks/useTags';
 import { filterGoalsByTags, toggleTagSelection } from '../../utils/tags';
-import { sortGoalsByPriority } from '../../utils/priority';
+import {
+  GOAL_SORT_LABELS,
+  GOAL_SORT_MODES,
+  isGoalSortMode,
+  sortGoals,
+  type GoalSortMode,
+} from '../../utils/goalSort';
+import { usePersistedState } from '../../hooks/usePersistedState';
 import { PlusIcon } from '../ui/icons';
 
 interface GoalsViewProps {
@@ -71,12 +78,19 @@ const GoalsView: React.FC<GoalsViewProps> = ({
     () => selectedTagIds.filter((id) => tags.some((tag) => tag.id === id)),
     [selectedTagIds, tags]
   );
+  // Sort choice persists across reloads; a stale/foreign stored
+  // value falls back to priority, the default ordering.
+  const [storedSortMode, setStoredSortMode] = usePersistedState<string>(
+    'goaly.goalSortMode',
+    'priority'
+  );
+  const sortMode: GoalSortMode = isGoalSortMode(storedSortMode) ? storedSortMode : 'priority';
   // Active/inactive filtering happens server-side (the goals prop),
-  // tag OR-filtering here; priority ordering applies last, within
-  // whatever list remains visible.
+  // tag OR-filtering here; ordering applies last, within whatever
+  // list remains visible.
   const visibleGoals = useMemo(
-    () => sortGoalsByPriority(filterGoalsByTags(goals, activeTagIds)),
-    [goals, activeTagIds]
+    () => sortGoals(filterGoalsByTags(goals, activeTagIds), sortMode),
+    [goals, activeTagIds, sortMode]
   );
 
   const handleCreate = useCallback(
@@ -121,6 +135,24 @@ const GoalsView: React.FC<GoalsViewProps> = ({
           >
             <PlusIcon className="h-6 w-6" />
           </button>
+        </div>
+
+        <div className="mb-4 flex items-center gap-2">
+          <label htmlFor="goal-sort" className="text-sm text-[var(--text-muted)]">
+            Sort
+          </label>
+          <select
+            id="goal-sort"
+            value={sortMode}
+            onChange={(event) => setStoredSortMode(event.target.value)}
+            className="form-input w-auto py-1.5 text-sm"
+          >
+            {GOAL_SORT_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {GOAL_SORT_LABELS[mode]}
+              </option>
+            ))}
+          </select>
         </div>
 
         {tags.length > 0 ? (
