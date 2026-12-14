@@ -2,6 +2,9 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ChartDataPoint, ChartRange, Goal } from '../types';
 import { windowScaledTarget } from '../utils/goalMath';
+import { buildChartRows, buildChartSeries, type ChartSeries } from '../utils/chartSeries';
+import { formatNumber, formatPercent } from '../utils/format';
+import { usePersistedState } from '../hooks/usePersistedState';
 import ChartCard from './ChartCard';
 import EmptyState from './ui/EmptyState';
 import Switch from './ui/Switch';
@@ -29,6 +32,12 @@ const colorForIndex = (index: number): string => SERIES_COLORS[index % SERIES_CO
 const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: rangeKey }) => {
     const [showIdealPath, setShowIdealPath] = useState(true);
     const [showTargetLine, setShowTargetLine] = useState(true);
+    // Opt-in overlays, off by default: the plain view is one cumulative
+    // percent line per goal. Persisted like the goal sort mode.
+    const [storedShowDaily, setStoredShowDaily] = usePersistedState<boolean>('goaly.charts.showDailyProgress', false);
+    const [storedShowRaw, setStoredShowRaw] = usePersistedState<boolean>('goaly.charts.showRawValues', false);
+    const showDailyProgress = storedShowDaily === true;
+    const showRawValues = storedShowRaw === true;
 
     const goalNameMap = useMemo(() => {
         const map = new Map<number, string>();
@@ -36,6 +45,7 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
         return map;
     }, [goals]);
 
+    const goalMap = useMemo(() => new Map(goals.map((goal) => [goal.id, goal])), [goals]);
     const allGoalIds = useMemo(() => goals.map((goal) => goal.id), [goals]);
     const goalIdsKey = useMemo(() => allGoalIds.join(','), [allGoalIds]);
 
@@ -69,30 +79,31 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
         [allGoalIds, visibleGoals]
     );
 
-    const chartData = useMemo(() => {
-        return data.map((point) => {
-            const row: Record<string, unknown> = { entryDate: point.label };
-            for (const id of visibleGoalIds) {
-                row[`goal_${id}`] = point.goals[id] ?? 0;
-                row[`total_${id}`] = point.totals[id] ?? 0;
-                row[`ideal_${id}`] = point.idealPaths[id] ?? 0;
-                row[`raw_${id}`] = point.dailyRaw[id] ?? 0;
-                row[`cumRaw_${id}`] = point.cumulativeRaw[id] ?? 0;
-            }
-            return row;
-        });
-    }, [data, visibleGoalIds]);
+    const visibleGoalObjects = useMemo(
+        () => visibleGoalIds.map((id) => goalMap.get(id)).filter((goal) => goal !== undefined),
+        [visibleGoalIds, goalMap]
+    );
+
+    const chartData = useMemo(
+        () => buildChartRows(data, visibleGoalIds),
+        [data, visibleGoalIds]
+    );
+
+    const series = useMemo(
+        () => buildChartSeries(visibleGoalObjects, { showDailyProgress, showRawValues, showIdealPath }),
+        [visibleGoalObjects, showDailyProgress, showRawValues, showIdealPath]
+    );
 
     const percentDomainMax = useMemo(() => {
         const max = data.reduce((currentMax, point) => {
             let dayMax = currentMax;
             for (const id of visibleGoalIds) {
-                dayMax = Math.max(dayMax, point.goals[id] ?? 0, point.totals[id] ?? 0);
+                dayMax = Math.max(dayMax, point.totals[id] ?? 0, showDailyProgress ? (point.goals[id] ?? 0) : 0);
             }
             return dayMax;
         }, 0);
         return Math.max(100, Math.ceil(max / 25) * 25);
-    }, [data, visibleGoalIds]);
+    }, [data, visibleGoalIds, showDailyProgress]);
 
     const percentTicks = useMemo(() => {
         const ticks = [0, 25, 50, 75, 100];
@@ -143,6 +154,23 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
         [isDarkMode]
     );
 
+    // Colour is stable per goal (position in the full list), so toggling a
+    // goal off does not recolour the rest.
+    const lineStroke = (entry: ChartSeries): string => {
+        if (entry.kind === 'ideal' || entry.goalId === null) {
+            return isDarkMode ? '#9ca3af' : '#64748b';
+        }
+        return colorForIndex(Math.max(0, allGoalIds.indexOf(entry.goalId)));
+    };
+    const lineDash = (entry: ChartSeries): string | undefined => {
+        switch (entry.kind) {
+            case 'daily': return '2 3';
+            case 'raw': return '3 2';
+            case 'ideal': return '8 4';
+            default: return undefined;
+        }
+    };
+
     const gridClassName = isDarkMode ? 'dark:stroke-gray-700' : 'stroke-slate-200';
     const axisClassName = isDarkMode ? 'dark:fill-gray-300' : 'fill-slate-500';
 
@@ -153,7 +181,7 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
                     Debug: goals={goals.length} ({goals.map(g => g.id).join(',')}), visibleGoalIds={visibleGoalIds.length}, chartData={chartData.length}, dataPoints={data.length}
                 </div>
             )}
-            <div className="mb-4 flex items-center justify-between gap-3">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <span className="form-label mb-0">Goals:</span>
                 <div className="flex flex-wrap items-center gap-2">
                     {allGoalIds.map((id) => (
@@ -172,7 +200,11 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
                     ))}
                     {allGoalIds.length === 0 ? <span className="text-[var(--text-muted)]">No goals</span> : null}
                 </div>
-                <div className="flex items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 shadow-sm">
+                <div className="flex flex-wrap items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 shadow-sm">
+                    <Switch checked={showDailyProgress} onChange={() => setStoredShowDaily(p => !(p === true))} label="Daily" />
+                    <div className="h-4 w-px bg-[var(--border)]" />
+                    <Switch checked={showRawValues} onChange={() => setStoredShowRaw(p => !(p === true))} label="Raw values" />
+                    <div className="h-4 w-px bg-[var(--border)]" />
                     <Switch checked={showIdealPath} onChange={() => setShowIdealPath(p => !p)} label="Ideal Path" />
                     <div className="h-4 w-px bg-[var(--border)]" />
                     <Switch checked={showTargetLine} onChange={() => setShowTargetLine(p => !p)} label="Target" />
@@ -188,16 +220,18 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
                 <ChartCard title="Progress Over Time" fullscreenHeight="80vh">
                     <div className="h-full w-full">
                         <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={chartData} margin={{ top: 20, right: 55, left: 10, bottom: 35 }}>
+                            <LineChart data={chartData} margin={{ top: 20, right: showRawValues ? 55 : 20, left: 10, bottom: 35 }}>
                                 <CartesianGrid strokeDasharray="3 3" className={gridClassName} opacity={0.3} />
                                 <XAxis dataKey="entryDate" className={axisClassName} tick={{ fontSize: 11 }} interval="preserveStartEnd" />
                                 <YAxis yAxisId="left" className={axisClassName} domain={[0, percentDomainMax]} ticks={percentTicks} tickFormatter={v => `${v}%`} width={50} />
-                                <YAxis yAxisId="right" orientation="right" className={axisClassName} domain={[0, rawDomainMax]} tickFormatter={v => `${v}`} width={55} />
+                                {showRawValues && (
+                                    <YAxis yAxisId="right" orientation="right" className={axisClassName} domain={[0, rawDomainMax]} tickFormatter={v => formatNumber(Number(v))} width={55} />
+                                )}
 
                                 {showTargetLine && (
                                     <ReferenceLine yAxisId="left" y={100} stroke={isDarkMode ? '#9ca3af' : '#94a3b8'} strokeDasharray="4 4" />
                                 )}
-                                {showTargetLine && goalTargets.map(({ id, target }) =>
+                                {showTargetLine && showRawValues && goalTargets.map(({ id, target }) =>
                                     target > 0 ? (
                                         <ReferenceLine
                                             key={`target-raw-${id}`}
@@ -215,23 +249,46 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
                                     ) : null,
                                 )}
 
-                                <Tooltip {...tooltipStyles} />
+                                <Tooltip
+                                    {...tooltipStyles}
+                                    formatter={(value, name, item) => {
+                                        const key = String(item?.dataKey ?? '');
+                                        const entry = series.find((candidate) => candidate.key === key);
+                                        if (!entry || entry.kind === 'ideal') {
+                                            return [null as unknown as string, null as unknown as string];
+                                        }
+                                        const goal = entry.goalId !== null ? goalMap.get(entry.goalId) : undefined;
+                                        const unit = goal?.unit ?? '';
+                                        const payload = (item?.payload ?? {}) as Record<string, number>;
+                                        if (entry.kind === 'raw') {
+                                            return [`${formatNumber(Number(value))} ${unit}`, entry.name];
+                                        }
+                                        const rawValue = entry.kind === 'daily'
+                                            ? payload[`dailyRaw_${entry.goalId}`]
+                                            : payload[`cumRaw_${entry.goalId}`];
+                                        const rawText = rawValue !== undefined ? ` (${formatNumber(rawValue)} ${unit})` : '';
+                                        return [`${formatPercent(Number(value))}${rawText}`, entry.name];
+                                    }}
+                                />
                                 <Legend wrapperStyle={{ paddingTop: 20 }} />
 
-                                {visibleGoalIds.map((id, index) => {
-                                    const color = colorForIndex(index);
-                                    const unit = goalNameMap.get(id) ?? String(id);
-                                    return (
-                                        <React.Fragment key={id}>
-                                            <Line yAxisId="left" type="monotone" dataKey={`goal_${id}`} stroke={color} strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 6 }} name={`Daily progress (${unit})`} />
-                                            <Line yAxisId="left" type="monotone" dataKey={`total_${id}`} stroke={color} strokeWidth={2} strokeDasharray="5 5" dot={false} name={`Cumulative (${unit})`} />
-                                            <Line yAxisId="right" type="monotone" dataKey={`cumRaw_${id}`} stroke={color} strokeWidth={1} strokeDasharray="3 2" dot={false} opacity={0.4} name={`Cumulative raw (${unit})`} />
-                                            {showIdealPath && (
-                                                <Line yAxisId="left" type="linear" dataKey={`ideal_${id}`} stroke={isDarkMode ? '#9ca3af' : '#64748b'} strokeWidth={1} strokeDasharray="8 4" dot={false} isAnimationActive={false} name={`Ideal path (${unit})`} />
-                                            )}
-                                        </React.Fragment>
-                                    );
-                                })}
+                                {series.map((entry) => (
+                                    <Line
+                                        key={entry.key}
+                                        yAxisId={entry.yAxisId}
+                                        type={entry.kind === 'ideal' ? 'linear' : 'monotone'}
+                                        dataKey={entry.key}
+                                        name={entry.name}
+                                        legendType={entry.inLegend ? 'line' : 'none'}
+                                        stroke={lineStroke(entry)}
+                                        strokeWidth={entry.kind === 'cumulative' ? 2 : 1.5}
+                                        strokeDasharray={lineDash(entry)}
+                                        opacity={entry.kind === 'raw' ? 0.45 : entry.kind === 'daily' ? 0.8 : 1}
+                                        dot={entry.kind === 'daily' ? { r: 2 } : false}
+                                        activeDot={entry.kind === 'ideal' ? false : { r: 5 }}
+                                        isAnimationActive={entry.kind !== 'ideal'}
+                                    />
+                                ))}
                             </LineChart>
                         </ResponsiveContainer>
                     </div>

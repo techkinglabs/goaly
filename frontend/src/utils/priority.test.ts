@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Goal, GoalPriority } from '../types';
-import { sortGoalsByPriority } from './priority';
+import { PRIORITY_FILLED_BARS, sortGoalsByPriority } from './priority';
 import { filterGoalsByTags } from './tags';
 
 const goal = (
@@ -73,5 +73,11 @@ describe('sortGoalsByPriority', () => {
       goal(3, 'Archived medium', 'MEDIUM', { active: false, manualActive: false }),
     ];
     expect(sortGoalsByPriority(goals).map((g) => g.id)).toEqual([2, 3, 1]);
+  });
+});
+
+describe('PRIORITY_FILLED_BARS', () => {
+  it('fills one bar for LOW, two for MEDIUM, three for HIGH', () => {
+    expect(PRIORITY_FILLED_BARS).toEqual({ LOW: 1, MEDIUM: 2, HIGH: 3 });
   });
 });
