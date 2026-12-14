@@ -3,7 +3,6 @@ import { useActivityMappings } from '../../hooks/useActivityMappings';
 import { useGoals } from '../../hooks/useGoals';
 import type { DailyEntry, Goal } from '../../types';
 import { conversionPreview, enabledMappingForGoal } from '../../utils/activity';
-import { derivePeriodEquivalents, effectiveHistoryEntry } from '../../utils/goalMath';
 import { formatNumber } from '../../utils/format';
 import { formatDate, todayISO } from '../../utils/date';
 import { inlineEntrySchema, validate } from '../../validation/schemas';
@@ -215,8 +214,8 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
                type="button"
                onClick={() => void onQuickAdd()}
                className="btn btn-ghost rounded-full"
-               title="Quick add today's daily target"
-               aria-label="Quick add today's daily target"
+               title="Quick add one day's target"
+               aria-label="Quick add one day's target"
                disabled={isMutating}
              >
                <FlashIcon />

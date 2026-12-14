@@ -3,6 +3,7 @@ package org.techkinglabs.repository;
 import org.techkinglabs.dto.DailyEntryChartView;
 import org.techkinglabs.dto.EntryTotalsResponse;
 import org.techkinglabs.dto.GoalChartView;
+import org.techkinglabs.dto.GoalFirstEntryView;
 import org.techkinglabs.entity.DailyEntry;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -113,4 +114,18 @@ public interface DailyEntryRepository extends JpaRepository<DailyEntry, Long>, J
 
     @Query("SELECT MIN(d.entryDate) FROM DailyEntry d")
     LocalDate findMinEntryDate();
+
+    /**
+     * Earliest entry date per goal (goals without entries are absent).
+     * The all-goals/all-range chart starts each goal's denominator at its
+     * own first entry; the zero-filled grid cannot tell a real zero entry
+     * from no entry, so this needs its own query.
+     */
+    @Query("""
+            SELECT new org.techkinglabs.dto.GoalFirstEntryView(d.goalId, MIN(d.entryDate))
+            FROM DailyEntry d
+            WHERE d.goalId IN :goalIds
+            GROUP BY d.goalId
+            """)
+    List<GoalFirstEntryView> findFirstEntryDateByGoalIds(@Param("goalIds") List<Long> goalIds);
 }

@@ -1,9 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import type { Goal, GoalPeriod, TargetHistoryEntry } from '../../types';
 import { GOAL_PERIODS, PERIOD_LABELS } from '../../types';
-import { formatDate } from '../../utils/date';
+import { formatDate, isValidISODate } from '../../utils/date';
 import { formatNumber } from '../../utils/format';
-import { derivePeriodEquivalents } from '../../utils/goalMath';
+import { derivePeriodEquivalents, pauseStartAfterValidTo } from '../../utils/goalMath';
 import { targetHistorySchema, validate } from '../../validation/schemas';
 import { useConfirm } from '../ui/ConfirmProvider';
 import DatePicker from '../DatePicker';
@@ -135,6 +135,25 @@ const GoalTargetHistory: React.FC<GoalTargetHistoryProps> = ({
     return derivePeriodEquivalents(numeric, addForm.period);
   }, [addForm.targetValue, addForm.period]);
 
+  // A validTo inserted inside/before existing later coverage leaves a
+  // pause after it — the surrounding target does not resume on its own.
+  const pauseWarning = (form: FormState, excludeId?: number): string | null => {
+    if (!isValidISODate(form.validFrom) || !isValidISODate(form.validTo)) return null;
+    const pauseStart = pauseStartAfterValidTo(
+      goal.targetHistory,
+      { validFrom: form.validFrom, validTo: form.validTo },
+      excludeId
+    );
+    if (!pauseStart) return null;
+    return (
+      `Warning: after ${formatDate(form.validTo)} a pause follows — no target starts on ` +
+      `${formatDate(pauseStart)}, and the surrounding target will not resume automatically. ` +
+      'Add the next target yourself if coverage should continue.'
+    );
+  };
+  const addPauseWarning = pauseWarning(addForm);
+  const editPauseWarning = editingId !== null ? pauseWarning(editForm, editingId) : null;
+
   return (
     <div className="pane-detail mb-6">
       <div className="mb-2 flex items-center justify-between">
@@ -191,7 +210,7 @@ const GoalTargetHistory: React.FC<GoalTargetHistoryProps> = ({
               <input
                 id="target-value"
                 type="number"
-                step="1"
+                step="0.01"
                 value={addForm.targetValue}
                   onChange={(event) =>
                     setAddForm((previous) => ({ ...previous, targetValue: event.target.value }))
@@ -229,6 +248,16 @@ const GoalTargetHistory: React.FC<GoalTargetHistoryProps> = ({
             <p className="mt-2 text-xs text-[var(--text-muted)]">
               Equals ≈ {formatNumber(addPreview.day)}/day, {formatNumber(addPreview.week)}/week,{' '}
               {formatNumber(addPreview.month)}/month, {formatNumber(addPreview.year)}/year
+            </p>
+          ) : null}
+
+          {addPauseWarning ? (
+            <p
+              role="status"
+              className="mt-2 rounded-md px-3 py-2 text-xs"
+              style={{ backgroundColor: 'var(--warning-bg)', color: 'var(--warning-text)' }}
+            >
+              {addPauseWarning}
             </p>
           ) : null}
 
@@ -318,12 +347,24 @@ const GoalTargetHistory: React.FC<GoalTargetHistoryProps> = ({
                           />
                           End previous target the day before this one starts
                         </label>
+                        {editPauseWarning ? (
+                          <p
+                            role="status"
+                            className="mt-1 max-w-56 whitespace-normal rounded-md px-2 py-1 text-xs"
+                            style={{
+                              backgroundColor: 'var(--warning-bg)',
+                              color: 'var(--warning-text)',
+                            }}
+                          >
+                            {editPauseWarning}
+                          </p>
+                        ) : null}
                       </td>
                       <td className="whitespace-nowrap p-1 text-sm">
                         <div className="flex gap-1">
                           <input
                             type="number"
-                            step="1"
+                            step="0.01"
                             value={editForm.targetValue}
                             onChange={(event) =>
                               setEditForm((previous) => ({

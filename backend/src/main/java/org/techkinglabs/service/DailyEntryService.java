@@ -80,7 +80,19 @@ public class DailyEntryService {
 
     @Transactional(readOnly = true)
     public List<EntryTotalsResponse> getTotalsByGoal(LocalDate weekFrom) {
-        return dailyEntryRepository.findTotalsByGoal(weekFrom, LocalDate.now(clock));
+        // weekFrom is the Monday of the current week (client-computed);
+        // anything else would silently produce a wrong "this week" sum.
+        if (weekFrom == null) {
+            throw new IllegalArgumentException("weekFrom is required");
+        }
+        if (weekFrom.getDayOfWeek() != java.time.DayOfWeek.MONDAY) {
+            throw new IllegalArgumentException("weekFrom must be a Monday");
+        }
+        LocalDate today = LocalDate.now(clock);
+        if (weekFrom.isAfter(today)) {
+            throw new IllegalArgumentException("weekFrom must not be in the future");
+        }
+        return dailyEntryRepository.findTotalsByGoal(weekFrom, today);
     }
 
     @Transactional(readOnly = true)
@@ -177,11 +189,19 @@ public class DailyEntryService {
 
         // Multiple entries per goal and day are allowed (the chart sums
         // them), so moving an entry onto an occupied date is fine.
+        // The target snapshot is recalculated only when the date changes:
+        // a value/note edit must not rewrite the snapshot taken when the
+        // entry was logged (a null pause snapshot stays null), while a
+        // move to another date snapshots that date's effective target
+        // (null when the new date is in a pause).
+        boolean dateChanged = !existing.getEntryDate().equals(updates.getEntryDate());
         existing.setEntryDate(updates.getEntryDate());
         existing.setActualValue(updates.getActualValue());
         existing.setNote(updates.getNote());
-        existing.setTargetValue(
-                targetHistoryService.getEffectiveTarget(existing.getGoalId(), updates.getEntryDate()));
+        if (dateChanged) {
+            existing.setTargetValue(
+                    targetHistoryService.getEffectiveTarget(existing.getGoalId(), updates.getEntryDate()));
+        }
 
         DailyEntry saved = dailyEntryRepository.save(existing);
         // Same transaction: a projection failure (missing input metric)

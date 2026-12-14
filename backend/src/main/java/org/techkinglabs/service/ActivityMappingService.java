@@ -254,18 +254,24 @@ public class ActivityMappingService {
         DailyEntry generated = new DailyEntry();
         generated.setSourceEntryId(source.getId());
         generated.setActivityMappingId(mapping.getId());
-        applyProjection(mapping, source, generated);
+        applyProjection(mapping, source, generated, true);
         return dailyEntryRepository.save(generated);
     }
 
     private void syncGenerated(ActivityMapping mapping, DailyEntry source, DailyEntry generated) {
         generated.setActivityMappingId(mapping.getId());
-        applyProjection(mapping, source, generated);
+        // Same snapshot rule as a direct entry edit: recalculate only
+        // when the projection moves to another date (source date edit)
+        // or another goal (mapping retargeted). A value/note/coefficient
+        // sync preserves the snapshot taken when it was first projected.
+        boolean recalculateSnapshot = !java.util.Objects.equals(generated.getGoalId(), mapping.getTargetGoalId())
+                || !java.util.Objects.equals(generated.getEntryDate(), source.getEntryDate());
+        applyProjection(mapping, source, generated, recalculateSnapshot);
         dailyEntryRepository.save(generated);
     }
 
     private void applyProjection(ActivityMapping mapping, DailyEntry source,
-                                 DailyEntry generated) {
+                                 DailyEntry generated, boolean recalculateSnapshot) {
         generated.setGoalId(mapping.getTargetGoalId());
         generated.setEntryDate(source.getEntryDate());
         // actual_value is NUMERIC(38,2) while the coefficient carries
@@ -274,8 +280,10 @@ public class ActivityMappingService {
         generated.setActualValue(source.getActualValue()
                 .multiply(coefficientEffectiveOn(mapping.getId(), source.getEntryDate()))
                 .setScale(2, RoundingMode.HALF_UP));
-        generated.setTargetValue(
-                targetHistoryService.getEffectiveTarget(mapping.getTargetGoalId(), source.getEntryDate()));
+        if (recalculateSnapshot) {
+            generated.setTargetValue(
+                    targetHistoryService.getEffectiveTarget(mapping.getTargetGoalId(), source.getEntryDate()));
+        }
         // The counting choice lives on the source entry only.
         generated.setCountTowardTarget(null);
         generated.setNote(buildNote(source));

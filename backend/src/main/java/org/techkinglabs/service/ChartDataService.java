@@ -6,7 +6,6 @@ import org.techkinglabs.dto.ChartDataPoint;
 import org.techkinglabs.dto.DailyEntryChartView;
 import org.techkinglabs.entity.Goal;
 import org.techkinglabs.entity.TargetHistory;
-import org.techkinglabs.model.Period;
 import org.techkinglabs.repository.DailyEntryRepository;
 import org.techkinglabs.repository.GoalRepository;
 import org.techkinglabs.repository.TargetHistoryRepository;
@@ -59,10 +58,25 @@ public class ChartDataService {
                             return list;
                         })));
 
+        // All-range (from == null): the window starts at the earliest entry
+        // across goals, but each goal's denominator starts at its own first
+        // entry so a later-starting goal is not penalised for the stretch
+        // before it existed. Bounded ranges use the full window for every
+        // goal; target history zeroes the pre-start/pause stretch itself.
+        Map<Long, LocalDate> denominatorStarts = new HashMap<>();
         if (from == null) {
             from = dailyEntryRepository.findMinEntryDate();
             if (from == null) {
                 return List.of();
+            }
+            var firstEntries = dailyEntryRepository.findFirstEntryDateByGoalIds(goalIds);
+            if (firstEntries != null) {
+                for (var row : firstEntries) {
+                    if (row.firstEntryDate() != null) {
+                        denominatorStarts.put(row.goalId(),
+                                row.firstEntryDate().isAfter(from) ? row.firstEntryDate() : from);
+                    }
+                }
             }
         }
 
@@ -81,7 +95,7 @@ public class ChartDataService {
         // Merge all goals' views by date
         Map<LocalDate, Map<Long, BigDecimal>> dailyValuesByDate = mergeViewsByDate(viewsByGoal);
 
-        return buildMergedSeries(dailyValuesByDate, historiesByGoal, goals, from, to);
+        return buildMergedSeries(dailyValuesByDate, historiesByGoal, goals, from, to, denominatorStarts);
     }
 
     @Transactional(readOnly = true)
@@ -114,7 +128,9 @@ public class ChartDataService {
 
         Map<LocalDate, Map<Long, BigDecimal>> dailyValuesByDate = mergeViewsByDate(viewsByGoal);
 
-        return buildMergedSeries(dailyValuesByDate, historiesByGoal, List.of(goal), from, to);
+        // Single goal: "all" already starts at this goal's first entry and
+        // bounded ranges use the full window, so no per-goal start shift.
+        return buildMergedSeries(dailyValuesByDate, historiesByGoal, List.of(goal), from, to, Map.of());
     }
 
     private Map<LocalDate, Map<Long, BigDecimal>> mergeViewsByDate(Map<Goal, List<DailyEntryChartView>> viewsByGoal) {
@@ -131,11 +147,35 @@ public class ChartDataService {
         return result;
     }
 
+    /**
+     * Semantics contract (shared with the frontend):
+     * <ul>
+     *   <li>Each date covered by an effective target contributes a daily
+     *       equivalent of that target: DAY target/1, WEEK target/7,
+     *       WORKWEEK target/5 on Mon-Fri (0 Sat-Sun), WEEKEND target/2 on
+     *       Sat-Sun (0 Mon-Fri), MONTH target/days in that calendar month,
+     *       YEAR target/days in that calendar year. A pause (no covering
+     *       target) contributes 0.</li>
+     *   <li>{@code windowTargets} per goal is the sum of daily equivalents
+     *       over the window, starting at {@code denominatorStarts} for that
+     *       goal when present (all-goals/all-range later starters) and at
+     *       {@code from} otherwise.</li>
+     *   <li>Percent numerator: entries on covered dates count even when
+     *       that date's daily equivalent is 0 (e.g. a Saturday entry for a
+     *       WORKWEEK goal); entries during a pause are excluded from the
+     *       percent numerator but included in the raw series.</li>
+     *   <li>Cumulative percent = cumulative eligible actual / windowTarget;
+     *       daily percent = eligible daily actual / windowTarget; ideal
+     *       path = cumulative daily-equivalent denominator through that
+     *       date / windowTarget * 100.</li>
+     * </ul>
+     */
     private List<ChartDataPoint> buildMergedSeries(Map<LocalDate, Map<Long, BigDecimal>> dailyValuesByDate,
                                                    Map<Long, List<TargetHistory>> historiesByGoal,
                                                    List<Goal> goals,
                                                    LocalDate from,
-                                                   LocalDate to) {
+                                                   LocalDate to,
+                                                   Map<Long, LocalDate> denominatorStarts) {
 
         if (dailyValuesByDate.isEmpty()) {
             return List.of();
@@ -143,41 +183,41 @@ public class ChartDataService {
 
         Set<Long> goalIds = goals.stream().map(Goal::getId).collect(Collectors.toCollection(LinkedHashSet::new));
 
-        // Per-goal running actual (only grows).
-        Map<Long, BigDecimal> runningActual = new HashMap<>();
-        for (Long gid : goalIds) {
-            runningActual.put(gid, BigDecimal.ZERO);
-        }
-
-        // Fixed window denominator per goal: sum of period targets for every
-        // unique period-start in [from, to]. Because this denominator is fixed
-        // and `runningActual` only grows, `runningActual / windowTarget` is
-        // monotonically non-decreasing — once cumulative exceeds 100% (e.g.
-        // the user did a full week plus more in subsequent weeks), it keeps
-        // climbing rather than plateauing at 100%.
-        Map<Long, BigDecimal> windowTarget = new HashMap<>();
+        // Fixed window denominator per goal, plus the cumulative
+        // denominator through each date (the ideal path numerator).
+        Map<Long, Double> windowTargets = new HashMap<>();
+        Map<Long, NavigableMap<LocalDate, Double>> cumulativeDenominator = new HashMap<>();
         for (Long gid : goalIds) {
             List<TargetHistory> histories = historiesByGoal.getOrDefault(gid, List.of());
-            Set<String> creditedPeriods = new HashSet<>();
-            BigDecimal target = BigDecimal.ZERO;
-            for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
-                Period period = getEffectivePeriod(histories, d);
-                LocalDate ps = periodStartFor(d, period);
-                String psKey = gid + ":" + ps.toString();
-                if (!creditedPeriods.contains(psKey)) {
-                    target = target.add(getEffectiveTarget(histories, d));
-                    creditedPeriods.add(psKey);
-                }
+            LocalDate start = denominatorStarts.getOrDefault(gid, from);
+            if (start.isBefore(from)) {
+                start = from;
             }
-            windowTarget.put(gid, target);
+            NavigableMap<LocalDate, Double> byDate = new TreeMap<>();
+            double running = 0.0;
+            for (LocalDate d = start; !d.isAfter(to); d = d.plusDays(1)) {
+                running += dailyEquivalent(histories, d);
+                byDate.put(d, running);
+            }
+            cumulativeDenominator.put(gid, byDate);
+            windowTargets.put(gid, running);
+        }
+        // Constant on every point; share one immutable copy.
+        Map<Long, Double> windowTargetsView = Map.copyOf(windowTargets);
+
+        // Per-goal running actuals: raw (every entry) and percent-eligible
+        // (only entries on dates covered by a target).
+        Map<Long, BigDecimal> runningRaw = new HashMap<>();
+        Map<Long, BigDecimal> runningEligible = new HashMap<>();
+        for (Long gid : goalIds) {
+            runningRaw.put(gid, BigDecimal.ZERO);
+            runningEligible.put(gid, BigDecimal.ZERO);
         }
 
         List<LocalDate> allDates = dailyValuesByDate.keySet().stream().sorted().toList();
-        int totalCount = allDates.size();
         List<ChartDataPoint> points = new ArrayList<>();
 
-        for (int i = 0; i < totalCount; i++) {
-            LocalDate date = allDates.get(i);
+        for (LocalDate date : allDates) {
             Map<Long, BigDecimal> dailyMap = dailyValuesByDate.getOrDefault(date, Map.of());
 
             Map<Long, Double> goalsMap = new HashMap<>();
@@ -189,33 +229,35 @@ public class ChartDataService {
 
             for (Long gid : goalIds) {
                 List<TargetHistory> histories = historiesByGoal.getOrDefault(gid, List.of());
-                BigDecimal effectiveTarget = getEffectiveTarget(histories, date);
+                Optional<TargetHistory> effective = TargetHistory.effectiveOn(histories, date);
 
                 BigDecimal dailyActual = dailyMap.getOrDefault(gid, BigDecimal.ZERO);
-                BigDecimal rActual = runningActual.get(gid).add(dailyActual);
-                runningActual.put(gid, rActual);
+                BigDecimal rRaw = runningRaw.get(gid).add(dailyActual);
+                runningRaw.put(gid, rRaw);
+                BigDecimal dailyEligible = effective.isPresent() ? dailyActual : BigDecimal.ZERO;
+                BigDecimal rEligible = runningEligible.get(gid).add(dailyEligible);
+                runningEligible.put(gid, rEligible);
 
-                BigDecimal wTarget = windowTarget.get(gid);
+                double wTarget = windowTargets.get(gid);
+                double dailyProgress = wTarget > 0
+                        ? (dailyEligible.doubleValue() / wTarget) * 100.0
+                        : 0.0;
+                double cumulative = wTarget > 0
+                        ? (rEligible.doubleValue() / wTarget) * 100.0
+                        : 0.0;
 
-                // Daily and cumulative share the same fixed denominator, so a
-                // single day's contribution can never exceed the cumulative
-                // percentage on the chart.
-                BigDecimal dailyProgress = wTarget.compareTo(BigDecimal.ZERO) > 0 && dailyActual.compareTo(BigDecimal.ZERO) > 0
-                        ? BigDecimal.valueOf((dailyActual.doubleValue() / wTarget.doubleValue()) * 100)
-                        : BigDecimal.ZERO;
+                double idealPct = 0.0;
+                if (wTarget > 0) {
+                    var through = cumulativeDenominator.get(gid).floorEntry(date);
+                    double denominatorThrough = through != null ? through.getValue() : 0.0;
+                    idealPct = (denominatorThrough / wTarget) * 100.0;
+                }
 
-                BigDecimal cumulative = wTarget.compareTo(BigDecimal.ZERO) > 0
-                        ? BigDecimal.valueOf((rActual.doubleValue() / wTarget.doubleValue()) * 100)
-                        : BigDecimal.ZERO;
-
-                // Ideal path: linear 0→100 across all date points
-                double idealPct = totalCount > 1 ? (i / (totalCount - 1.0)) * 100.0 : 0.0;
-
-                goalsMap.put(gid, round1(dailyProgress.doubleValue()));
-                totalsMap.put(gid, round1(cumulative.doubleValue()));
-                targetsMap.put(gid, effectiveTarget.doubleValue());
+                goalsMap.put(gid, round1(dailyProgress));
+                totalsMap.put(gid, round1(cumulative));
+                targetsMap.put(gid, effective.map(h -> h.getTargetValue().doubleValue()).orElse(0.0));
                 idealPathsMap.put(gid, round1(idealPct));
-                cumulativeRawMap.put(gid, rActual.doubleValue());
+                cumulativeRawMap.put(gid, rRaw.doubleValue());
                 dailyRawMap.put(gid, dailyActual.doubleValue());
             }
 
@@ -226,11 +268,36 @@ public class ChartDataService {
                     targetsMap,
                     idealPathsMap,
                     cumulativeRawMap,
-                    dailyRawMap
+                    dailyRawMap,
+                    windowTargetsView
             ));
         }
 
         return points;
+    }
+
+    /**
+     * Daily equivalent of the target effective on {@code date}; 0 when no
+     * target covers the date (pause / before start / after end) and 0 on
+     * the off-days of WORKWEEK (Sat-Sun) and WEEKEND (Mon-Fri) targets.
+     */
+    private double dailyEquivalent(List<TargetHistory> histories, LocalDate date) {
+        return TargetHistory.effectiveOn(histories, date)
+                .map(h -> dailyEquivalent(h, date))
+                .orElse(0.0);
+    }
+
+    private double dailyEquivalent(TargetHistory history, LocalDate date) {
+        double target = history.getTargetValue().doubleValue();
+        DayOfWeek day = date.getDayOfWeek();
+        return switch (history.getPeriod()) {
+            case DAY -> target;
+            case WEEK -> target / 7.0;
+            case WORKWEEK -> (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) ? 0.0 : target / 5.0;
+            case WEEKEND -> (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) ? target / 2.0 : 0.0;
+            case MONTH -> target / date.lengthOfMonth();
+            case YEAR -> target / date.lengthOfYear();
+        };
     }
 
     private LocalDate calculateFromRange(String range, LocalDate endInterval) {
@@ -265,31 +332,6 @@ public class ChartDataService {
 
     private LocalDate endOfWeek(LocalDate date) {
         return date.with(DayOfWeek.SUNDAY);
-    }
-
-    private LocalDate periodStartFor(LocalDate date, Period period) {
-        return switch (period) {
-            case DAY -> date;
-            case WEEK, WORKWEEK -> startOfWeek(date);
-            case WEEKEND -> date.with(DayOfWeek.SATURDAY);
-            case MONTH -> date.withDayOfMonth(1);
-            case YEAR -> date.withDayOfYear(1);
-        };
-    }
-
-    private Period getEffectivePeriod(List<TargetHistory> histories, LocalDate date) {
-        return TargetHistory.effectiveOn(histories, date)
-                .map(TargetHistory::getPeriod)
-                .orElse(Period.WEEK);
-    }
-
-    private BigDecimal getEffectiveTarget(List<TargetHistory> histories, LocalDate date) {
-        // The chart denominator needs a number, so "no target covers
-        // this date" (pause/ended) contributes ZERO here, unlike the
-        // entry snapshot which stores null for the same situation.
-        return TargetHistory.effectiveOn(histories, date)
-                .map(TargetHistory::getTargetValue)
-                .orElse(BigDecimal.ZERO);
     }
 
     private static double round1(double value) {

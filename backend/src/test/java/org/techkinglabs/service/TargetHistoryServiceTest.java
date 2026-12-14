@@ -365,4 +365,27 @@ class TargetHistoryServiceTest {
         verify(dailyEntryRepository, never()).findByGoalIdAndTargetValueIsNull(any());
         verify(dailyEntryRepository, never()).save(any());
     }
+
+    @Test
+    void addAndUpdateRejectMoreThanTwoDecimalPlaces() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 2, 1),
+                        null, new BigDecimal("0.001"), Period.WEEK, null));
+        assertTrue(ex.getMessage().contains("2 decimal places"));
+        verify(targetHistoryRepository, never()).save(any());
+
+        TargetHistory h = history(3L, "2026-01-10", null);
+        when(targetHistoryRepository.findById(3L)).thenReturn(Optional.of(h));
+        assertThrows(IllegalArgumentException.class,
+                () -> targetHistoryService.updateTargetHistory(1L, 3L,
+                        LocalDate.of(2026, 1, 10), null,
+                        new BigDecimal("1.234"), Period.WEEK, null));
+        verify(targetHistoryRepository, never()).save(any());
+
+        // Trailing zeros are fine: 1.230 is a 2-decimal value.
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of());
+        TargetHistory result = targetHistoryService.addTargetHistory(1L, LocalDate.of(2026, 2, 1),
+                null, new BigDecimal("1.230"), Period.WEEKEND, null);
+        assertEquals(new BigDecimal("1.230"), result.getTargetValue());
+    }
 }

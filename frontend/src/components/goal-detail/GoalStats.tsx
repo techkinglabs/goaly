@@ -4,7 +4,8 @@ import type { WeeklySummary } from '../../hooks/useEntryPage';
 import {
   derivePeriodTargets,
   dailyProgressPercent,
-  effectiveGoalTarget,
+  weeklyChange,
+  weeklyTargetEquivalent,
   progressBarClass,
 } from '../../utils/goalMath';
 import { formatNumber, formatPercent } from '../../utils/format';
@@ -19,22 +20,14 @@ interface GoalStatsProps {
 /** Header + summary tiles for a goal. */
 const GoalStats: React.FC<GoalStatsProps> = ({ goal, weeklySummary }) => {
   const thisWeekActual = weeklySummary?.thisWeek ?? 0;
-  const weeklyChange = useMemo(() => {
-    const thisWeek = weeklySummary?.thisWeek ?? 0;
-    const lastWeek = weeklySummary?.lastWeek ?? 0;
-    if (lastWeek === 0) {
-      return { thisWeek, lastWeek, changePct: thisWeek > 0 ? 100 : 0, hasChange: thisWeek > 0 };
-    }
-    return {
-      thisWeek,
-      lastWeek,
-      changePct: ((thisWeek - lastWeek) / lastWeek) * 100,
-      hasChange: true,
-    };
-  }, [weeklySummary]);
+  const lastWeekActual = weeklySummary?.lastWeek ?? 0;
+  const change = useMemo(
+    () => weeklyChange(thisWeekActual, lastWeekActual),
+    [thisWeekActual, lastWeekActual]
+  );
   const derived = useMemo(() => derivePeriodTargets(goal), [goal]);
 
-  const goalTarget = effectiveGoalTarget(goal);
+  const goalTarget = weeklyTargetEquivalent(goal);
   const percentage = dailyProgressPercent(thisWeekActual, goalTarget);
   const targetHit = goalTarget > 0 && thisWeekActual >= goalTarget;
 
@@ -74,20 +67,27 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, weeklySummary }) => {
           />
         </div>
         <p className="mt-2 text-sm text-[var(--text-muted)]">
-          Last week {formatNumber(weeklyChange.lastWeek)} {goal.unit}
-          {weeklyChange.hasChange ? (
+          Last week (same point) {formatNumber(lastWeekActual)} {goal.unit}
+          {change.kind === 'percent' ? (
             <>
               {' · '}
               <span
                 className={
-                  weeklyChange.changePct >= 0
+                  change.changePct >= 0
                     ? 'text-green-600 dark:text-green-400'
                     : 'text-red-600 dark:text-red-400'
                 }
               >
-                {weeklyChange.changePct >= 0 ? '+' : ''}
-                {formatPercent(weeklyChange.changePct)}{' '}
-                {weeklyChange.changePct >= 0 ? 'more' : 'less'}
+                {change.changePct >= 0 ? '+' : ''}
+                {formatPercent(change.changePct)}{' '}
+                {change.changePct >= 0 ? 'more' : 'less'}
+              </span>
+            </>
+          ) : change.kind === 'absolute' ? (
+            <>
+              {' · '}
+              <span className="text-green-600 dark:text-green-400">
+                +{formatNumber(change.change)} {goal.unit} more
               </span>
             </>
           ) : null}

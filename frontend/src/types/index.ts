@@ -4,7 +4,7 @@ import type { ISODateString } from '../utils/date';
 export const GOAL_PERIODS = ['YEAR', 'MONTH', 'WEEK', 'WORKWEEK', 'WEEKEND', 'DAY'] as const;
 export type GoalPeriod = (typeof GOAL_PERIODS)[number];
 
-export const TARGET_PERIODS = ['DAY', 'WEEK', 'MONTH', 'YEAR'] as const;
+export const TARGET_PERIODS = ['DAY', 'WEEK', 'WORKWEEK', 'WEEKEND', 'MONTH', 'YEAR'] as const;
 export type TargetPeriod = (typeof TARGET_PERIODS)[number];
 
 export const GOAL_PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'] as const;
@@ -102,6 +102,13 @@ export interface ChartDataPoint {
   idealPaths: Record<number, number>;
   cumulativeRaw: Record<number, number>;
   dailyRaw: Record<number, number>;
+  /**
+   * Constant per-goal denominator for the whole window (sum of daily
+   * target equivalents), repeated on every point. Optional only so
+   * older payloads/tests without it still type-check; when absent the
+   * frontend falls back to its own aligned `windowScaledTarget`.
+   */
+  windowTargets?: Record<number, number>;
 }
 
 /** Write models — `id` is server-assigned, so it is never part of a payload. */

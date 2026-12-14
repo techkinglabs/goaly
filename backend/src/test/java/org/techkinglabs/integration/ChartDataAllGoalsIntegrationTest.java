@@ -99,4 +99,19 @@ class ChartDataAllGoalsIntegrationTest {
     void minEntryDateAcrossAllGoals() {
         assertThat(entryRepository.findMinEntryDate()).isEqualTo(LocalDate.of(2026, 1, 1));
     }
+
+    @Test
+    void firstEntryDatePerGoal() {
+        var rows = entryRepository.findFirstEntryDateByGoalIds(List.of(goal1Id, goal2Id));
+
+        assertThat(rows).hasSize(2);
+        assertThat(rows).anySatisfy(row -> {
+            assertThat(row.goalId()).isEqualTo(goal1Id);
+            assertThat(row.firstEntryDate()).isEqualTo(LocalDate.of(2026, 1, 1));
+        });
+        assertThat(rows).anySatisfy(row -> {
+            assertThat(row.goalId()).isEqualTo(goal2Id);
+            assertThat(row.firstEntryDate()).isEqualTo(LocalDate.of(2026, 1, 3));
+        });
+    }
 }

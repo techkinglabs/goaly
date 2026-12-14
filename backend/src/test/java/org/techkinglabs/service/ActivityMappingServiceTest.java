@@ -496,4 +496,34 @@ class ActivityMappingServiceTest {
         verify(coefficientRepository).deleteByMappingId(10L);
         verify(mappingRepository).delete(mapping);
     }
+
+    @Test
+    void updateSyncPreservesGeneratedSnapshotUnlessDateChanges() {
+        DailyEntry source = sourceEntry();
+        source.setActualValue(new BigDecimal("350"));
+        DailyEntry generated = new DailyEntry();
+        generated.setId(6L);
+        generated.setGoalId(2L);
+        generated.setEntryDate(DATE);
+        generated.setSourceEntryId(5L);
+        generated.setActivityMappingId(10L);
+        // Snapshot from when the projection was first created; the
+        // effective target has since changed (stub returns 49000).
+        generated.setTargetValue(new BigDecimal("40000"));
+
+        when(dailyEntryRepository.findBySourceEntryId(5L)).thenReturn(Optional.of(generated));
+        when(mappingRepository.findBySourceGoalId(1L)).thenReturn(Optional.of(mapping(true)));
+        stubCoefficient("20");
+
+        // Value-only sync on the same date preserves the snapshot.
+        service.onEntryUpdated(source, null);
+        assertEquals(new BigDecimal("40000"), generated.getTargetValue());
+        assertEquals(0, new BigDecimal("7000").compareTo(generated.getActualValue()));
+
+        // Moving the source to another date recalculates it.
+        source.setEntryDate(DATE.plusDays(1));
+        service.onEntryUpdated(source, null);
+        assertEquals(DATE.plusDays(1), generated.getEntryDate());
+        assertEquals(new BigDecimal("49000"), generated.getTargetValue());
+    }
 }

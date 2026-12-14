@@ -13,8 +13,8 @@ export const queryKeys = {
     all: ['entries'] as const,
     page: (params: unknown) => ['entries', 'page', params] as const,
     totals: (weekFrom: string) => ['entries', 'totals', weekFrom] as const,
-    weeklySummary: (goalId: number, weekFrom: string) =>
-      ['entries', 'weekly-summary', goalId, weekFrom] as const,
+    weeklySummary: (goalId: number, weekFrom: string, throughDate: string) =>
+      ['entries', 'weekly-summary', goalId, weekFrom, throughDate] as const,
   },
   tags: {
     all: ['tags'] as const,

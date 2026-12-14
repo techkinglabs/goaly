@@ -3,8 +3,8 @@ import type { ChartRange, DailyEntry, DailyEntryPayload, Goal } from '../types';
 import { useTargetHistory } from '../hooks/useTargetHistory';
 import { useEntryPage, useGoalWeeklySummary } from '../hooks/useEntryPage';
 import { useAsyncAction } from '../hooks/useAsyncAction';
-import { derivePeriodEquivalents, effectiveHistoryEntry } from '../utils/goalMath';
-import { todayISO } from '../utils/date';
+import { quickAddDailyAmount } from '../utils/goalMath';
+import { today, todayISO } from '../utils/date';
 import GoalEntriesTable, { type InlineEntryValues } from './goal-detail/GoalEntriesTable';
 // Lazy: the progress chart pulls in Recharts. Splitting it out keeps the
 // initial bundle free of the charting library until a goal detail opens.
@@ -99,12 +99,13 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
      [runAction, onUpdateEntry]
    );
 
+  // One active day's worth of today's target (date-only lookup, so the
+  // validTo day itself still counts). Zero while paused — then there is
+  // nothing to quick-add and the button is hidden instead of inserting 0.
+  const quickAddAmount = quickAddDailyAmount(goal, today());
   const handleQuickAdd = useCallback(() => {
-    const historyEntry = effectiveHistoryEntry(goal, new Date());
-    const dailyTarget = derivePeriodEquivalents(
-      historyEntry?.targetValue ?? 0,
-      historyEntry?.period ?? 'WEEK'
-    ).day;
+    const dailyTarget = quickAddDailyAmount(goal, today());
+    if (dailyTarget <= 0) return undefined;
     return runAction(
       () =>
         onCreateEntry({
@@ -182,7 +183,7 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
          onCreate={handleCreateEntry}
          onUpdate={handleUpdateEntry}
          onDelete={onDeleteEntry}
-         onQuickAdd={handleQuickAdd}
+         onQuickAdd={quickAddAmount > 0 ? handleQuickAdd : undefined}
          isMutating={isMutatingEntry}
          deletingEntryId={deletingEntryId}
        />

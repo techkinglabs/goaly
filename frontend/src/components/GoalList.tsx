@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import type { Goal, GoalPriority } from '../types';
 import { GOAL_PRIORITY_LABELS } from '../types';
 import { goalPriority, PRIORITY_FILLED_BARS } from '../utils/priority';
-import { effectiveGoalTarget, effectiveGoalPeriod, periodLabel, progressBarClass } from '../utils/goalMath';
+import { weeklyTargetEquivalent, progressBarClass } from '../utils/goalMath';
 import { formatNumber, formatPercent } from '../utils/format';
 import GoalStatusDot from './ui/GoalStatusDot';
 import TagChip from './ui/TagChip';
@@ -164,10 +164,9 @@ const GoalListItem = React.memo<GoalListItemProps>(
             />
           </div>
           <div className="mt-1 flex justify-between text-xs text-[var(--text-muted)]">
-            <span>{formatPercent(progress, 0)}</span>
+            <span>{formatPercent(progress, 1)}</span>
             <span>
-              {formatNumber(effectiveGoalTarget(goal))} {goal.unit}
-              {effectiveGoalPeriod(goal) ? ` (${periodLabel(effectiveGoalPeriod(goal))})` : ''}
+              {formatNumber(weeklyTargetEquivalent(goal))} {goal.unit} (Week)
             </span>
           </div>
         </div>
@@ -200,7 +199,7 @@ const GoalList: React.FC<GoalListProps> = ({
         // Progress is the current week's actual vs. target; it is intentionally
         // NOT clamped to 100% and resets to 0 at the start of a new week.
         const total = weekTotalsByGoalId.get(goal.id) ?? 0;
-        const target = effectiveGoalTarget(goal);
+        const target = weeklyTargetEquivalent(goal);
         const progress = target > 0 ? (total / target) * 100 : 0;
 
         return (

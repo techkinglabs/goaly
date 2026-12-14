@@ -1,9 +1,39 @@
 /**
  * Pure goal math — no React, no I/O, so it is trivially unit-testable.
+ *
+ * Target semantics (shared with the backend chart):
+ *  - A target covers a date when a target-history entry has
+ *    `validFrom <= date <= validTo` (open-ended when `validTo` is unset).
+ *    Dates with no covering entry are a pause.
+ *  - The daily equivalent of a covering target depends on its period:
+ *    DAY /1, WEEK /7, WORKWEEK /5 on Mon–Fri and 0 on Sat–Sun,
+ *    WEEKEND /2 on Sat–Sun and 0 on Mon–Fri,
+ *    MONTH /days-in-that-calendar-month, YEAR /days-in-that-calendar-year.
+ *    A pause day's daily equivalent is 0.
+ *  - Entries on a covered date count toward the percent numerator even
+ *    when that date's daily equivalent is 0 (e.g. Saturday work on a
+ *    WORKWEEK goal). Entries during a pause are excluded from the percent
+ *    numerator but still count in raw totals.
+ *  - A chart window's denominator is the sum of daily equivalents over
+ *    every day of the window; there is no fallback target for days before
+ *    the first history entry (no covering target = 0).
  */
 import type { ChartRange, DailyEntry, Goal, TargetHistoryEntry } from '../types';
-import { addDays, parseLocalDate, startOfWeek, toLocalISODate, today } from './date';
+import {
+  addDays,
+  daysInMonth,
+  parseLocalDate,
+  startOfWeek,
+  toLocalISODate,
+  today,
+  type ISODateString,
+} from './date';
 
+/**
+ * Average period lengths, used only for generic equivalents previews
+ * (MONTH/YEAR have no single exact length). Exact per-date math uses
+ * `dailyTargetEquivalent`, never these averages.
+ */
 export const DAYS_PER_PERIOD: Record<string, number> = {
   DAY: 1,
   WEEK: 7,
@@ -13,6 +43,8 @@ export const DAYS_PER_PERIOD: Record<string, number> = {
   YEAR: 365.25,
 };
 
+const WEEKS_PER_YEAR = 365.25 / 7;
+
 export interface PeriodEquivalents {
   day: number;
   week: number;
@@ -20,41 +52,97 @@ export interface PeriodEquivalents {
   year: number;
 }
 
-/** Converts an "amount per period" into day/week/month/year equivalents. */
+/**
+ * Converts an "amount per period" into day/week/month/year equivalents.
+ *
+ * WORKWEEK and WEEKEND amounts are already one week's worth of work
+ * (500/workweek and 200/weekend are both 100 per active day and 500/200
+ * per calendar week — they are NOT scaled by 7/5 or 7/2). Month/year
+ * extrapolate the weekly pace: year = week × 365.25/7, month = year/12.
+ * For MONTH/YEAR inputs the day/week figures are averages
+ * (30.4375/365.25 days); exact values for a concrete week come from
+ * `weeklyTargetEquivalent`.
+ */
 export function derivePeriodEquivalents(value: number, period: string): PeriodEquivalents {
   const amount = Number.isFinite(value) ? value : 0;
-  const days = DAYS_PER_PERIOD[(period || 'WEEK').toUpperCase()] ?? DAYS_PER_PERIOD.WEEK;
-  const daily = days > 0 ? amount / days : 0;
-  return {
-    day: daily,
-    week: daily * DAYS_PER_PERIOD.WEEK,
-    month: daily * DAYS_PER_PERIOD.MONTH,
-    year: daily * DAYS_PER_PERIOD.YEAR,
-  };
+  const p = (period || 'WEEK').toUpperCase();
+  let day: number;
+  let week: number;
+  switch (p) {
+    case 'DAY':
+      day = amount;
+      week = amount * 7;
+      break;
+    case 'WORKWEEK':
+      day = amount / 5;
+      week = amount;
+      break;
+    case 'WEEKEND':
+      day = amount / 2;
+      week = amount;
+      break;
+    case 'MONTH':
+      day = amount / DAYS_PER_PERIOD.MONTH;
+      week = day * 7;
+      break;
+    case 'YEAR':
+      day = amount / DAYS_PER_PERIOD.YEAR;
+      week = day * 7;
+      break;
+    case 'WEEK':
+    default:
+      day = amount / 7;
+      week = amount;
+      break;
+  }
+  const year = week * WEEKS_PER_YEAR;
+  return { day, week, month: year / 12, year };
+}
+
+/** Local-midnight copy of `date` — all coverage comparisons are date-only. */
+function dateOnly(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function daysInCalendarYear(date: Date): number {
+  const year = date.getFullYear();
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  return isLeap ? 366 : 365;
 }
 
 /**
- * Returns the target-history entry whose `validFrom` is the latest one on or
- * before `date`, honouring `validTo` (when set). Returns `null` when no entry
- * applies.
+ * Returns the target-history entry covering `date`: the entry with the
+ * latest `validFrom` on or before `date` whose `validTo` (when set) is on
+ * or after `date`. Returns `null` when no entry covers the date (pause,
+ * before the first target, or no history at all).
+ *
+ * Comparison is date-only: a `date` carrying a time of day (e.g.
+ * `new Date()` after midnight on the `validTo` day) still counts as that
+ * calendar date.
  */
 export function effectiveHistoryEntry(
   goal: Goal,
   date: Date
 ): TargetHistoryEntry | null {
   const history = goal.targetHistory;
-  if (!history || history.length === 0) return null;
+  if (!history || history.length === 0 || Number.isNaN(date.getTime())) return null;
+  const day = dateOnly(date);
   let best: TargetHistoryEntry | null = null;
   for (const entry of history) {
     const from = parseLocalDate(entry.validFrom);
-    if (from > date) continue;
+    if (from > day) continue;
     const to = entry.validTo ? parseLocalDate(entry.validTo) : null;
-    if (to !== null && date > to) continue;
+    if (to !== null && day > to) continue;
     if (best === null || from > parseLocalDate(best.validFrom)) {
       best = entry;
     }
   }
   return best;
+}
+
+/** True when a target covers `date` (false = pause / no target yet). */
+export function isTargetCovered(goal: Goal, date: Date): boolean {
+  return effectiveHistoryEntry(goal, date) !== null;
 }
 
 /** Period (e.g. "WEEK") of the target-history entry valid at `date`. */
@@ -78,14 +166,101 @@ export function effectiveGoalPeriod(goal: Goal): string | undefined {
 }
 
 /**
- * Derived week/month/year targets for a goal.
- * Uses the latest target-history entry; falls back to WEEK when none exists.
+ * Derived week/month/year targets for a goal, from the target covering
+ * today (all zero while paused). Generic equivalents — see
+ * `derivePeriodEquivalents`.
  */
 export function derivePeriodTargets(goal: Goal): PeriodEquivalents {
   const now = effectiveHistoryEntry(goal, today());
   const base = now?.targetValue ?? 0;
   const period = now?.period ?? 'WEEK';
   return derivePeriodEquivalents(base, period);
+}
+
+/**
+ * Daily equivalent of one covering history entry on `date`, per the
+ * semantics at the top of this file. `null` (pause) is 0.
+ */
+export function dailyEquivalentForEntry(
+  entry: TargetHistoryEntry | null,
+  date: Date
+): number {
+  if (!entry) return 0;
+  const amount = Number.isFinite(entry.targetValue) ? entry.targetValue : 0;
+  const day = dateOnly(date);
+  const dow = day.getDay(); // 0 = Sunday … 6 = Saturday
+  switch ((entry.period ?? 'WEEK').toUpperCase()) {
+    case 'DAY':
+      return amount;
+    case 'WORKWEEK':
+      return dow >= 1 && dow <= 5 ? amount / 5 : 0;
+    case 'WEEKEND':
+      return dow === 0 || dow === 6 ? amount / 2 : 0;
+    case 'MONTH':
+      return amount / daysInMonth(day);
+    case 'YEAR':
+      return amount / daysInCalendarYear(day);
+    case 'WEEK':
+    default:
+      return amount / 7;
+  }
+}
+
+/** Daily target equivalent for `goal` on `date`; 0 during a pause. */
+export function dailyTargetEquivalent(goal: Goal, date: Date): number {
+  return dailyEquivalentForEntry(effectiveHistoryEntry(goal, date), date);
+}
+
+/**
+ * Amount one quick-add inserts: one *active* day's worth of the target
+ * covering `date` (WORKWEEK /5 and WEEKEND /2 regardless of the weekday,
+ * so quick-adding on a Saturday never inserts 0 for a workweek goal;
+ * MONTH/YEAR use the actual calendar length containing `date`).
+ * Zero when no target covers `date` (pause) — callers should treat that
+ * as "nothing to quick-add" rather than inserting a 0 entry.
+ */
+export function quickAddDailyAmount(goal: Goal, date: Date = today()): number {
+  const entry = effectiveHistoryEntry(goal, date);
+  if (!entry) return 0;
+  const amount = Number.isFinite(entry.targetValue) ? entry.targetValue : 0;
+  const day = dateOnly(date);
+  switch ((entry.period ?? 'WEEK').toUpperCase()) {
+    case 'DAY':
+      return amount;
+    case 'WORKWEEK':
+      return amount / 5;
+    case 'WEEKEND':
+      return amount / 2;
+    case 'MONTH':
+      return amount / daysInMonth(day);
+    case 'YEAR':
+      return amount / daysInCalendarYear(day);
+    case 'WEEK':
+    default:
+      return amount / 7;
+  }
+}
+
+/** Sum of daily equivalents over the inclusive date range [from, to]. */
+export function sumDailyEquivalents(goal: Goal, from: Date, to: Date): number {
+  let total = 0;
+  for (let cursor = dateOnly(from); cursor <= dateOnly(to); cursor = addDays(cursor, 1)) {
+    total += dailyTargetEquivalent(goal, cursor);
+  }
+  return total;
+}
+
+/**
+ * Exact "this week" denominator: the sum of daily equivalents over
+ * Monday–Sunday of the current week. Unlike the generic weekly
+ * equivalent this honours actual month/year lengths, target changes and
+ * pauses inside the week, and WORKWEEK/WEEKEND active days — so a
+ * 500/workweek goal's denominator is 500, not 700. Zero when the whole
+ * week is paused.
+ */
+export function weeklyTargetEquivalent(goal: Goal): number {
+  const monday = startOfWeek(today());
+  return sumDailyEquivalents(goal, monday, addDays(monday, 6));
 }
 
 /**
@@ -98,22 +273,74 @@ export function effectivePeriodTarget(goal: Goal, date: Date): number {
 }
 
 /**
- * Period target at `date` for chart denominators. A legitimate pause gap
- * (history exists, but no entry covers `date` because a previous target ended
- * via `validTo`) counts as 0, matching the backend chart. The fallback only
- * applies when there is no history at all or `date` is before the first
- * history entry (days before the goal's target tracking began).
+ * When saving a target with a `validTo` would leave a pause right after
+ * it even though other coverage exists beyond that date, returns the
+ * first pause date (`validTo` + 1 day); otherwise `null`.
+ *
+ * That happens when the candidate is inserted inside or before existing
+ * later coverage and no other entry *starts* the day after `validTo`:
+ * the surrounding target does not resume automatically, so the user must
+ * add the next target themselves. Simply ending the last target (no
+ * coverage beyond `validTo`) is an intentional pause/end and returns
+ * `null`, as does a seamless hand-over to an entry starting the next day.
+ * `excludeId` ignores the entry being edited.
  */
-export function periodTargetOrFallback(goal: Goal, date: Date, fallback: number): number {
-  const history = goal.targetHistory;
-  if (!history || history.length === 0) return fallback;
-  const entry = effectiveHistoryEntry(goal, date);
-  if (entry) return entry.targetValue;
-  const firstFrom = history.reduce(
-    (earliest, h) => (h.validFrom < earliest ? h.validFrom : earliest),
-    history[0].validFrom,
+export function pauseStartAfterValidTo(
+  history: readonly TargetHistoryEntry[] | undefined,
+  candidate: { validFrom: ISODateString; validTo?: ISODateString | null },
+  excludeId?: number
+): ISODateString | null {
+  if (!candidate.validTo || candidate.validTo < candidate.validFrom) return null;
+  const others = (history ?? []).filter((entry) => entry.id !== excludeId);
+  const dayAfter = toLocalISODate(addDays(parseLocalDate(candidate.validTo), 1));
+  if (others.some((entry) => entry.validFrom === dayAfter)) return null;
+  const hasLaterCoverage = others.some(
+    (entry) => entry.validTo == null || entry.validTo > candidate.validTo!
   );
-  return date < parseLocalDate(firstFrom) ? fallback : 0;
+  return hasLaterCoverage ? dayAfter : null;
+}
+
+export interface WeeklyComparisonRange {
+  thisWeekFrom: ISODateString;
+  thisWeekTo: ISODateString;
+  lastWeekFrom: ISODateString;
+  /** Same weekday last week — not the full previous week. */
+  lastWeekTo: ISODateString;
+}
+
+/**
+ * Date ranges for the weekly-change comparison: this week is
+ * Monday..today, last week is Monday..the same weekday last week, so a
+ * partial current week is compared against the equally partial previous
+ * one instead of a full week.
+ */
+export function weeklyComparisonRange(date: Date = today()): WeeklyComparisonRange {
+  const day = dateOnly(date);
+  const thisWeekStart = startOfWeek(day);
+  const lastWeekStart = addDays(thisWeekStart, -7);
+  return {
+    thisWeekFrom: toLocalISODate(thisWeekStart),
+    thisWeekTo: toLocalISODate(day),
+    lastWeekFrom: toLocalISODate(lastWeekStart),
+    lastWeekTo: toLocalISODate(addDays(day, -7)),
+  };
+}
+
+export type WeeklyChange =
+  | { kind: 'percent'; changePct: number }
+  | { kind: 'absolute'; change: number }
+  | { kind: 'none' };
+
+/**
+ * Week-over-week change. A percent against a zero base is meaningless,
+ * so lastWeek = 0 with thisWeek > 0 is an absolute change, and
+ * 0 vs 0 is no change at all.
+ */
+export function weeklyChange(thisWeek: number, lastWeek: number): WeeklyChange {
+  if (lastWeek === 0) {
+    return thisWeek > 0 ? { kind: 'absolute', change: thisWeek } : { kind: 'none' };
+  }
+  return { kind: 'percent', changePct: ((thisWeek - lastWeek) / lastWeek) * 100 };
 }
 
 /** Returns the ISO `YYYY-MM-DD` of the period-start date that contains `date`. */
@@ -186,96 +413,64 @@ export function rangeStartDate(range: ChartRange): Date | null {
 }
 
 /**
- * The scaled target for a chart range, i.e. the total expected value over the
- * full window. For rolling day ranges (7d/30d/365d) this is the proportional
- * scaling (periodTarget / daysPerPeriod × windowDays). For calendar-aligned
- * ranges it is the sum of whole period targets overlapping the window.
+ * Inclusive [from, to] window a chart range's denominator spans:
+ * rolling ranges end today, "week" is the full Monday–Sunday week,
+ * "year" the full calendar year, and "all" runs from the first entry
+ * date to today. Without entries, "all" approximates the start with the
+ * first target-history `validFrom` (the backend's `windowTargets` is the
+ * primary source; this is only the fallback for older payloads).
+ * Returns `null` when "all" has neither entries nor history.
+ */
+export function chartWindowBounds(
+  goal: Goal,
+  range: ChartRange,
+  entries?: DailyEntry[]
+): { from: Date; to: Date } | null {
+  const base = today();
+  switch (range) {
+    case '7d':
+      return { from: addDays(base, -6), to: base };
+    case '30d':
+      return { from: addDays(base, -29), to: base };
+    case '365d':
+      return { from: addDays(base, -364), to: base };
+    case 'week': {
+      const monday = startOfWeek(base);
+      return { from: monday, to: addDays(monday, 6) };
+    }
+    case 'year':
+      return {
+        from: new Date(base.getFullYear(), 0, 1),
+        to: new Date(base.getFullYear(), 11, 31),
+      };
+    case 'all':
+    default: {
+      if (entries && entries.length > 0) {
+        const first = [...entries.map((entry) => entry.entryDate)].sort()[0];
+        return { from: parseLocalDate(first), to: base };
+      }
+      const history = goal.targetHistory;
+      if (!history || history.length === 0) return null;
+      const firstValidFrom = history.reduce(
+        (earliest, entry) => (entry.validFrom < earliest ? entry.validFrom : earliest),
+        history[0].validFrom
+      );
+      return { from: parseLocalDate(firstValidFrom), to: base };
+    }
+  }
+}
+
+/**
+ * The scaled target for a chart range: the constant denominator behind
+ * the percent lines, i.e. the sum of daily equivalents over the whole
+ * window (see `chartWindowBounds`). Pause days and days before the
+ * first target contribute 0; a goal with no covering target in the
+ * window has a denominator of 0.
  */
 export function windowScaledTarget(goal: Goal, range: ChartRange, entries?: DailyEntry[]): number {
-  const now = effectiveHistoryEntry(goal, today());
-  const targetVal = now?.targetValue ?? 0;
-  const target = targetVal > 0 ? targetVal : 1;
-  const period = now?.period ?? 'WEEK';
-  const from = rangeStartDate(range);
-  const base = today();
-  const rangeTo = range === 'week' ? addDays(startOfWeek(base), 6) : base;
-  const daysPerPeriod = DAYS_PER_PERIOD[period.toUpperCase()] ?? DAYS_PER_PERIOD.WEEK;
-
-  const rollingDayRange = range === '7d' || range === '30d' || range === '365d';
-  if (rollingDayRange && from !== null) {
-    let total = 0;
-    for (let c = new Date(from); c <= rangeTo; c = addDays(c, 1)) {
-      total += (periodTargetOrFallback(goal, c, target)) / daysPerPeriod;
-    }
-    return total;
-  }
-
-  // "all" range: pre-compute the total target from the first entry date to
-  // today, matching the denominator used in buildProgressSeries.
-  if (from === null) {
-    let firstDate: Date;
-    if (entries && entries.length > 0) {
-      const sorted = [...entries.map((e) => e.entryDate)].sort();
-      firstDate = parseLocalDate(sorted[0]);
-    } else {
-      const history = goal.targetHistory;
-      const firstValidFrom = history && history.length > 0
-        ? [...history].reduce((earliest, h) => h.validFrom < earliest ? h.validFrom : earliest, history[0].validFrom)
-        : toLocalISODate(new Date(base.getFullYear(), 0, 1));
-      firstDate = parseLocalDate(firstValidFrom);
-    }
-    const creditedPeriods = new Set<string>();
-    let total = 0;
-    for (let c = new Date(firstDate); c <= base; c = addDays(c, 1)) {
-      if (isPeriodStart(c, period)) {
-        const ps = periodStartForDate(c, period);
-        if (!creditedPeriods.has(ps)) {
-          total += periodTargetOrFallback(goal, parseLocalDate(ps), target);
-          creditedPeriods.add(ps);
-        }
-      }
-    }
-    return total > 0 || (goal.targetHistory?.length ?? 0) > 0 ? total : target;
-  }
-
-  // "year" range: pre-compute the total target for the entire calendar year
-  // (not just elapsed periods), so the raw axis reflects the full annual goal.
-  if (range === 'year') {
-    const yearStart = new Date(base.getFullYear(), 0, 1);
-    const yearEnd = new Date(base.getFullYear(), 11, 31);
-    let total = 0;
-    const creditedPeriods = new Set<string>();
-    for (let c = new Date(yearStart); c <= yearEnd; c = addDays(c, 1)) {
-      if (isPeriodStart(c, period)) {
-        const ps = periodStartForDate(c, period);
-        if (!creditedPeriods.has(ps)) {
-          total += periodTargetOrFallback(goal, parseLocalDate(ps), target);
-          creditedPeriods.add(ps);
-        }
-      }
-    }
-    return total > 0 || (goal.targetHistory?.length ?? 0) > 0 ? total : target;
-  }
-
-  // Calendar-aligned: sum of whole period targets overlapping the window.
-  const creditedPeriods2 = new Set<string>();
-  let total = 0;
-  const firstPs = periodStartForDate(from, period);
-  const firstTarget = periodTargetOrFallback(goal, parseLocalDate(firstPs), target);
-  if (!creditedPeriods2.has(firstPs)) {
-    total += firstTarget;
-    creditedPeriods2.add(firstPs);
-  }
-  for (let c = new Date(from); c <= rangeTo; c = addDays(c, 1)) {
-    if (isPeriodStart(c, period)) {
-      const ps = periodStartForDate(c, period);
-      if (!creditedPeriods2.has(ps)) {
-        total += periodTargetOrFallback(goal, parseLocalDate(ps), target);
-        creditedPeriods2.add(ps);
-      }
-    }
-  }
-  return total;
+  const bounds = chartWindowBounds(goal, range, entries);
+  if (!bounds) return 0;
+  return sumDailyEquivalents(goal, bounds.from, bounds.to);
 }
 
 export interface ProgressPoint {
@@ -289,221 +484,55 @@ export interface ProgressPoint {
 const round1 = (value: number): number => Math.round(value * 10) / 10;
 
 /**
- * Builds the cumulative progress series for one goal.
+ * Builds the cumulative progress series for one goal, with the same
+ * semantics as the backend chart:
  *
- *  - "all" plots every day from the first entry date to today (so gaps are visible),
- *    using a fixed denominator (sum of all period targets in range) so cumulative
- *    is monotonically non-decreasing;
- *  - bounded ranges plot every day in the window (so gaps are visible);
- *  - "this week" extends to Sunday so later-in-week entries appear;
- *  - "year" uses a fixed denominator (full calendar-year target) so cumulative
- *    reflects the true proportion of the annual goal achieved;
- *  - the cumulative line never uses a clamp — it is naturally non-decreasing for
- *    fixed-denominator ranges (all/year/7d/30d/365d). The "week" range retains
- *    its original per-period accumulation + clamp behavior.
+ *  - the denominator is fixed for the whole window (sum of daily
+ *    equivalents, see `windowScaledTarget`), so cumulative percent is
+ *    monotonically non-decreasing;
+ *  - entries on covered dates count toward the numerator even when the
+ *    date's daily equivalent is 0; pause entries are excluded from the
+ *    numerator but included in the raw totals;
+ *  - every day in the window is plotted (gaps visible). "week" extends
+ *    through Sunday; other ranges plot up to today even though the
+ *    "year" denominator spans the full calendar year;
+ *  - "all" starts at the first entry date; with no entries it is empty.
  */
 export function buildProgressSeries(
   entries: DailyEntry[],
   goal: Goal,
   range: ChartRange
 ): ProgressPoint[] {
-  const now = effectiveHistoryEntry(goal, today());
-  const targetVal = now?.targetValue ?? 0;
-  const target = targetVal > 0 ? targetVal : 1;
-  const period = now?.period ?? 'WEEK';
+  if (range === 'all' && entries.length === 0) return [];
+
+  const bounds = chartWindowBounds(goal, range, entries);
+  if (!bounds) return [];
+  const denominator = sumDailyEquivalents(goal, bounds.from, bounds.to);
 
   const valueByDate = new Map<string, number>();
   for (const entry of entries) {
     valueByDate.set(entry.entryDate, (valueByDate.get(entry.entryDate) ?? 0) + entry.actualValue);
   }
 
-  const from = rangeStartDate(range);
-
-  if (from === null) {
-    if (valueByDate.size === 0) return [];
-
-    const sortedDates = [...valueByDate.keys()].sort((a, b) => a.localeCompare(b));
-    const firstDate = parseLocalDate(sortedDates[0]);
-    const baseDate = today();
-
-    // Pre-compute the fixed total target for the entire "all" range (first entry
-    // date → today). The denominator sums the effective period target for each
-    // unique period-start within the range (historical for past periods,
-    // projected current target for future periods). Because the denominator is
-    // fixed and `runningTotal` only grows, cumulative progress is monotonically
-    // non-decreasing — it never drops on empty days or when a new period starts.
-    const allCreditedPeriods = new Set<string>();
-    let fixedAllTarget = 0;
-    for (let c = new Date(firstDate); c <= baseDate; c = addDays(c, 1)) {
-      if (isPeriodStart(c, period)) {
-        const ps = periodStartForDate(c, period);
-        if (!allCreditedPeriods.has(ps)) {
-          fixedAllTarget += periodTargetOrFallback(goal, parseLocalDate(ps), target);
-          allCreditedPeriods.add(ps);
-        }
-      }
-    }
-
-    let runningTotal = 0;
-    const points: ProgressPoint[] = [];
-    for (let cursor = new Date(firstDate); cursor <= baseDate; cursor = addDays(cursor, 1)) {
-      const key = toLocalISODate(cursor);
-      const dayValue = valueByDate.get(key) ?? 0;
-      runningTotal += dayValue;
-      const cumulative = fixedAllTarget > 0 ? (runningTotal / fixedAllTarget) * 100 : 0;
-      // dailyProgress uses the same denominator as cumulativeProgress so it
-      // never exceeds cumulative (a single day's value as a share of the
-      // fixed target denominator).
-      const dailyProg = dayValue > 0 && fixedAllTarget > 0 ? round1((dayValue / fixedAllTarget) * 100) : 0;
-      points.push({
-        entryDate: key,
-        dailyProgress: dailyProg,
-        dailyProgressRaw: dayValue,
-        cumulativeProgress: round1(cumulative),
-        cumulativeProgressRaw: runningTotal,
-      });
-    }
-    return points;
-  }
-
-  const base = today();
-  // For "this week", extend through Sunday to include future days of the week.
-  const rangeTo = range === 'week' ? addDays(startOfWeek(base), 6) : base;
-
+  const plotTo = range === 'week' ? bounds.to : today();
   const points: ProgressPoint[] = [];
-
-  // Rolling day-based ranges (7d/30d/365d) measure cumulative progress against
-  // the full window's expected target: the denominator is the *total* target for
-  // the entire window (proportional to elapsed days), computed once up front.
-  // Because the denominator is fixed and `runningTotal` only grows, cumulative
-  // progress is monotonically non-decreasing — it never drops on empty days.
-  // The target effective at each day is used (honoring target-history changes
-  // and `validTo`), so mid-window target changes are correctly reflected.
-  // Days before the first history entry fall back to the current target so they
-  // still contribute to the denominator; pause-gap days count as 0.
-  const rollingDayRange = range === '7d' || range === '30d' || range === '365d';
-  if (rollingDayRange) {
-    const daysPerPeriod = DAYS_PER_PERIOD[(period || 'WEEK').toUpperCase()] ?? DAYS_PER_PERIOD.WEEK;
-    const fallbackTarget = target;
-    // Pre-compute the full-window denominator: sum of daily targets for each day
-    // in the window, using the target effective at that day (current target
-    // as fallback only before history begins; pause gaps count as 0).
-    let windowTarget = 0;
-    for (let c = new Date(from); c <= rangeTo; c = addDays(c, 1)) {
-      const t = periodTargetOrFallback(goal, c, fallbackTarget);
-      windowTarget += t / daysPerPeriod;
-    }
-
-    let runningTotal = 0;
-    for (let cursor = new Date(from); cursor <= rangeTo; cursor = addDays(cursor, 1)) {
-      const key = toLocalISODate(cursor);
-      const dayValue = valueByDate.get(key) ?? 0;
-      runningTotal += dayValue;
-      const cumulative = windowTarget > 0 ? (runningTotal / windowTarget) * 100 : 0;
-      // Daily progress is relative to the full window's proportional denominator,
-      // so it is always <= cumulative progress (a single day's value as a share of
-      // the total expected target across the window).
-      const dailyProg = dayValue > 0 && windowTarget > 0 ? round1((dayValue / windowTarget) * 100) : 0;
-      points.push({
-        entryDate: key,
-        dailyProgress: dailyProg,
-        dailyProgressRaw: dayValue,
-        cumulativeProgress: round1(cumulative),
-        cumulativeProgressRaw: runningTotal,
-      });
-    }
-    return points;
-  }
-
-  // Calendar-aligned ranges (week) accumulate whole period targets each
-  // time a new period starts within the window, so a new week begins at 0% and
-  // two full weeks compare actual to the sum of both weeks' targets.
-  // The `year` range is handled separately above — it uses a fixed denominator
-  // (the total expected target for the entire year) rather than accumulating
-  // per-period targets, so cumulative progress reflects the true proportion of
-  // the annual goal achieved.
-
-  // Calendar-aligned range (year): fixed denominator = sum of all period
-  // targets whose start falls within the calendar year. For periods already
-  // in the past, use the historical target; for future periods, project the
-  // current (latest) target. Because the denominator is fixed and
-  // `runningTotal` only grows, cumulative progress is naturally monotonically
-  // non-decreasing — no clamp needed.
-  if (range === 'year') {
-    const yearStart = new Date(base.getFullYear(), 0, 1);
-    const yearEnd = new Date(base.getFullYear(), 11, 31);
-
-    // Pre-compute the fixed year target by iterating every day in the year and
-    // summing the target of each unique period-start.
-    let fixedYearTarget = 0;
-    const creditedPeriods = new Set<string>();
-    for (let c = new Date(yearStart); c <= yearEnd; c = addDays(c, 1)) {
-      if (isPeriodStart(c, period)) {
-        const ps = periodStartForDate(c, period);
-        if (!creditedPeriods.has(ps)) {
-          fixedYearTarget += periodTargetOrFallback(goal, parseLocalDate(ps), target);
-          creditedPeriods.add(ps);
-        }
-      }
-    }
-
-    let runningTotal = 0;
-    for (let cursor = new Date(from); cursor <= rangeTo; cursor = addDays(cursor, 1)) {
-      const key = toLocalISODate(cursor);
-      const dayValue = valueByDate.get(key) ?? 0;
-      runningTotal += dayValue;
-      const cumulative = fixedYearTarget > 0 ? (runningTotal / fixedYearTarget) * 100 : 0;
-      // dailyProgress uses the same denominator as cumulativeProgress (fixedYearTarget)
-      // so it never exceeds cumulative.
-      const dailyProg = dayValue > 0 && fixedYearTarget > 0 ? round1((dayValue / fixedYearTarget) * 100) : 0;
-      points.push({
-        entryDate: key,
-        dailyProgress: dailyProg,
-        dailyProgressRaw: dayValue,
-        cumulativeProgress: round1(cumulative),
-        cumulativeProgressRaw: runningTotal,
-      });
-    }
-    return points;
-  }
-
-  // Calendar-aligned ranges (week)
-  let runningTotal = 0;
-  let runningTarget = 0;
-  let prevCumulative = 0;
-  const creditedPeriods = new Set<string>();
-
-  const firstPs = periodStartForDate(from, period);
-  if (!creditedPeriods.has(firstPs)) {
-    runningTarget += periodTargetOrFallback(goal, parseLocalDate(firstPs), target);
-    creditedPeriods.add(firstPs);
-  }
-
-  for (let cursor = new Date(from); cursor <= rangeTo; cursor = addDays(cursor, 1)) {
+  let percentTotal = 0;
+  let rawTotal = 0;
+  for (let cursor = dateOnly(bounds.from); cursor <= plotTo; cursor = addDays(cursor, 1)) {
     const key = toLocalISODate(cursor);
     const dayValue = valueByDate.get(key) ?? 0;
-    runningTotal += dayValue;
-    if (isPeriodStart(cursor, period)) {
-      const ps = periodStartForDate(cursor, period);
-      if (!creditedPeriods.has(ps)) {
-        runningTarget += periodTargetOrFallback(goal, parseLocalDate(ps), target);
-        creditedPeriods.add(ps);
-      }
-    }
-    const cumulative = runningTarget > 0 ? (runningTotal / runningTarget) * 100 : 0;
-    const dayTarget = periodTargetOrFallback(goal, cursor, target);
-    const dayPortion = dayTarget / (DAYS_PER_PERIOD[period.toUpperCase()] || DAYS_PER_PERIOD.WEEK);
-    const dailyProg = dayValue > 0 && dayPortion > 0 ? round1((dayValue / dayPortion) * 100) : 0;
-    prevCumulative = Math.max(cumulative, prevCumulative);
+    const covered = isTargetCovered(goal, cursor);
+    if (covered) percentTotal += dayValue;
+    rawTotal += dayValue;
     points.push({
       entryDate: key,
-      dailyProgress: dayValue > 0 ? Math.min(dailyProg, round1(prevCumulative)) : 0,
+      dailyProgress:
+        covered && denominator > 0 ? round1((dayValue / denominator) * 100) : 0,
       dailyProgressRaw: dayValue,
-      cumulativeProgress: round1(prevCumulative),
-      cumulativeProgressRaw: runningTotal,
+      cumulativeProgress: denominator > 0 ? round1((percentTotal / denominator) * 100) : 0,
+      cumulativeProgressRaw: rawTotal,
     });
   }
-
   return points;
 }
 

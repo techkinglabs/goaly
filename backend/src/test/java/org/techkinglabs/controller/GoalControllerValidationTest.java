@@ -179,4 +179,58 @@ class GoalControllerValidationTest {
         assertThat(absent.getResponse().getContentAsString())
                 .contains("\"priority\":\"MEDIUM\"");
     }
+
+    @Test
+    void targetValuesWithMoreThanTwoDecimalPlacesShouldReturn400() throws Exception {
+        GoalService goalService = mock(GoalService.class);
+        TargetHistoryService targetHistoryService = mock(TargetHistoryService.class);
+        GoalController controller = new GoalController(goalService, targetHistoryService, mock(TagService.class), Clock.systemUTC());
+        Goal createdGoal = new Goal();
+        createdGoal.setId(1L);
+        createdGoal.setName("Run");
+        createdGoal.setUnit("km");
+        when(goalService.createGoal(any(Goal.class), any(), any(), any())).thenReturn(createdGoal);
+        when(targetHistoryService.getTargetHistory(1L)).thenReturn(List.of());
+        org.techkinglabs.entity.TargetHistory history = new org.techkinglabs.entity.TargetHistory();
+        history.setId(9L);
+        history.setGoalId(1L);
+        history.setValidFrom(java.time.LocalDate.of(2026, 1, 5));
+        history.setTargetValue(new java.math.BigDecimal("1.23"));
+        history.setPeriod(org.techkinglabs.model.Period.WEEK);
+        when(targetHistoryService.addTargetHistory(any(), any(), any(), any(), any(), any()))
+                .thenReturn(history);
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .setMessageConverters(new org.springframework.http.converter.json.JacksonJsonHttpMessageConverter())
+                .build();
+
+        // 0.001 / 1.234 have 3 decimal places: rejected on both the
+        // initial target and a later target-history value.
+        for (String json : new String[]{
+                "{\"name\":\"Run\",\"unit\":\"km\",\"initialTargetValue\":0.001,\"initialPeriod\":\"WEEK\"}",
+                "{\"name\":\"Run\",\"unit\":\"km\",\"initialTargetValue\":1.234,\"initialPeriod\":\"WEEK\"}"}) {
+            assertThat(mockMvc.perform(post("/api/goals")
+                            .contentType(MediaType.APPLICATION_JSON).content(json))
+                    .andReturn().getResponse().getStatus()).as(json).isEqualTo(400);
+        }
+        assertThat(mockMvc.perform(post("/api/goals/1/target")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"validFrom\":\"2026-01-05\",\"targetValue\":0.001,\"period\":\"WEEK\"}"))
+                .andReturn().getResponse().getStatus()).isEqualTo(400);
+
+        // Trailing zeros do not count: 1.230 is a 2-decimal value.
+        assertThat(mockMvc.perform(post("/api/goals")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Run\",\"unit\":\"km\",\"initialTargetValue\":1.230,\"initialPeriod\":\"WEEK\"}"))
+                .andReturn().getResponse().getStatus()).isEqualTo(201);
+        assertThat(mockMvc.perform(post("/api/goals/1/target")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"validFrom\":\"2026-01-05\",\"targetValue\":1.230,\"period\":\"WEEK\"}"))
+                .andReturn().getResponse().getStatus()).isEqualTo(201);
+        // And a plain 2-decimal / integer value passes.
+        assertThat(mockMvc.perform(post("/api/goals")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Run\",\"unit\":\"km\",\"initialTargetValue\":1.23,\"initialPeriod\":\"WEEKEND\"}"))
+                .andReturn().getResponse().getStatus()).isEqualTo(201);
+    }
 }

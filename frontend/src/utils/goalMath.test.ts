@@ -1,5 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { buildProgressSeries, effectiveHistoryEntry, periodStartForDate, progressBarClass, windowScaledTarget } from './goalMath';
+import {
+  buildProgressSeries,
+  dailyTargetEquivalent,
+  derivePeriodEquivalents,
+  effectiveHistoryEntry,
+  pauseStartAfterValidTo,
+  periodStartForDate,
+  progressBarClass,
+  quickAddDailyAmount,
+  weeklyChange,
+  weeklyComparisonRange,
+  weeklyTargetEquivalent,
+  windowScaledTarget,
+} from './goalMath';
 import type { DailyEntry, Goal, TargetHistoryEntry } from '../types';
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
@@ -180,23 +193,21 @@ describe('buildProgressSeries 30d', () => {
     expect(points[29].cumulativeProgress).toBe(expected); // ~45.5
   });
 
-  it('falls back to current target for days before history starts', async () => {
+  it('counts days before history starts as 0, with no fallback target', async () => {
     // Today = 2026-08-30 (Sunday). 30d window = 2026-08-01 .. 2026-08-30.
     await mockDate(TODAY);
 
     const { buildProgressSeries: fn } = await import('./goalMath');
-    // Goal created on Aug 25 — 5 days into the window. Days before that have no
-    // valid history entry, so they must fall back to the current target (60).
+    // Goal created on Aug 25. Days before that have no covering target,
+    // so they contribute 0 to the denominator (backend semantics).
     const goal = makeGoal({ targetHistory: [makeHistory('2026-08-25', 60, 'WEEK')] });
     const entries = [entry('2026-08-30', 10)];
 
     const points = fn(entries, goal, '30d');
 
-    // All 30 days contribute 60/7 to the denominator (25 days via fallback,
-    // 5 days via history). windowTarget = 30 * 60/7 ≈ 257.
-    const expected = round1((10 / (30 * 60 / 7)) * 100);
-    expect(points[29].cumulativeProgress).toBe(expected); // ~3.9, not 116
-    expect(points[29].cumulativeProgress).toBeLessThan(10);
+    // Only Aug 25..30 (6 days) contribute 60/7 each: denominator ≈ 51.4.
+    const expected = round1((10 / (6 * 60 / 7)) * 100);
+    expect(points[29].cumulativeProgress).toBe(expected); // ~19.4
   });
 
   it('dailyProgress is relative to the window denominator, never exceeding cumulative', async () => {
@@ -276,13 +287,13 @@ describe('windowScaledTarget', () => {
     expect(fn(goal, 'week')).toBeCloseTo(34);
   });
 
-  it('falls back to current target for days before history starts', async () => {
+  it('counts days before history starts as 0 (no fallback target)', async () => {
     await mockDate(TODAY);
     const { windowScaledTarget: fn } = await import('./goalMath');
-    // Goal created Aug 25 — window starts Aug 24 (before history).
+    // Goal created Aug 25 — the week window starts Aug 24 (before history).
     const goal = makeGoal({ targetHistory: [makeHistory('2026-08-25', 60, 'WEEK')] });
-    // firstPs (Aug 24) has no valid history → fallback to target (60).
-    expect(fn(goal, 'week')).toBeCloseTo(60);
+    // Aug 24 contributes 0; Aug 25..30 contribute 60/7 each.
+    expect(fn(goal, 'week')).toBeCloseTo(6 * 60 / 7);
   });
 
   it('returns proportional target for 30d range', async () => {
@@ -293,39 +304,40 @@ describe('windowScaledTarget', () => {
     expect(fn(goal, '30d')).toBeCloseTo(60 / 7 * 30);
   });
 
-  it('returns 1 when no targetHistory exists', async () => {
+  it('returns 0 when no targetHistory exists', async () => {
     await mockDate(TODAY);
     const { windowScaledTarget: fn } = await import('./goalMath');
     const goal = makeGoal();
-    // No history → target = 1 (fallback), windowTarget = 30 * 1/7 = 4.29
-    expect(fn(goal, '30d')).toBeCloseTo(30 / 7);
+    // No covering target anywhere in the window → denominator 0.
+    expect(fn(goal, '30d')).toBe(0);
+    expect(fn(goal, 'week')).toBe(0);
+    expect(fn(goal, 'all')).toBe(0);
   });
 
   it('returns full annual target for year range', async () => {
     await mockDate(TODAY);
     const { windowScaledTarget: fn } = await import('./goalMath');
     const goal = makeGoal({ targetHistory: [makeHistory('2026-01-01', 700, 'WEEK')] });
-    // Year 2026 has 52 Mondays (period starts for WEEK).
-    // fixedYearTarget = 52 × 700 = 36,400.
-    expect(fn(goal, 'year')).toBe(52 * 700);
+    // Per-day denominator: 365 days × 700/7 = 36,500 (not 52 Mondays × 700).
+    expect(fn(goal, 'year')).toBeCloseTo(365 * 100);
   });
 
   it('returns annual target for all range (no entries passed)', async () => {
     await mockDate(TODAY);
     const { windowScaledTarget: fn } = await import('./goalMath');
     const goal = makeGoal({ targetHistory: [makeHistory('2026-01-01', 60, 'WEEK')] });
-    // "all" with no entries uses the first history validFrom (Jan 1) to today.
-    // Mondays from Jan 1 to Aug 30 = 34 → 34 × 60 = 2040.
-    expect(fn(goal, 'all')).toBe(34 * 60);
+    // "all" with no entries approximates the start with the first history
+    // validFrom (Jan 1) to today (Aug 30): 242 days × 60/7.
+    expect(fn(goal, 'all')).toBeCloseTo(242 * 60 / 7);
   });
 
   it('returns all-range target matching first entry date', async () => {
     await mockDate(TODAY);
     const { windowScaledTarget: fn } = await import('./goalMath');
     const goal = makeGoal({ targetHistory: [makeHistory('2026-01-01', 60, 'WEEK')] });
-    // Entries starting Aug 24 → only 1 Monday (Aug 24) in range Aug 24..Aug 30.
+    // Entries starting Aug 24 → window Aug 24..Aug 30 = 7 days × 60/7.
     const entries = [entry('2026-08-24', 60)];
-    expect(fn(goal, 'all', entries)).toBe(1 * 60);
+    expect(fn(goal, 'all', entries)).toBeCloseTo(60);
   });
 
   it('counts a pause gap as 0, not the resumed target (all range)', async () => {
@@ -337,9 +349,9 @@ describe('windowScaledTarget', () => {
       { id: 2, goalId: 1, validFrom: '2026-03-01', targetValue: 7000, period: 'WEEK' },
     ];
     const goal = makeGoal({ targetHistory: history });
-    // Mondays Jan 5..26 covered (4), February Mondays are a gap (0),
-    // Mondays Mar 2..30 covered (5) -> 9 * 7000, not 13 * 7000.
-    expect(fn(goal, 'all')).toBe(9 * 7000);
+    // Per-day: Jan (31 days) + Mar 1..31 (31 days) at 7000/7 = 1000/day;
+    // February pause contributes 0. 62 × 1000 = 62,000.
+    expect(fn(goal, 'all')).toBeCloseTo(62 * 1000);
   });
 
   it('counts a pause gap as 0 in the year range', async () => {
@@ -350,8 +362,8 @@ describe('windowScaledTarget', () => {
       { id: 2, goalId: 1, validFrom: '2026-03-01', targetValue: 7000, period: 'WEEK' },
     ];
     const goal = makeGoal({ targetHistory: history });
-    // 52 Mondays in 2026 minus 4 February gap Mondays = 48 covered weeks.
-    expect(fn(goal, 'year')).toBe(48 * 7000);
+    // Covered days: Jan 31 + Mar 1..Dec 31 (306) = 337 days × 1000.
+    expect(fn(goal, 'year')).toBeCloseTo(337 * 1000);
   });
 });
 
@@ -360,7 +372,7 @@ describe('buildProgressSeries all', () => {
     vi.resetModules();
   });
 
-  it('cumulative progress matches the unclamped runningTotal / runningTarget ratio', async () => {
+  it('cumulative progress matches the unclamped numerator / window-denominator ratio', async () => {
     vi.doMock('../utils/date', async (importOriginal) => {
       const actual = await importOriginal<typeof import('../utils/date')>();
       return {
@@ -380,7 +392,7 @@ describe('buildProgressSeries all', () => {
 
     const points = fn(entries, goal, 'all');
 
-    // Aug 24 is a Monday (period start): runningTarget = 60 (the weekly target).
+    // Window Aug 24..30 denominator = 7 days × 60/7 = 60.
     // After Aug 24 entry: runningTotal = 40 → cumulative = 40/60 * 100 ≈ 66.7%.
     const aug24 = points.find((p) => p.entryDate === '2026-08-24');
     expect(aug24?.cumulativeProgress).toBe(round1((40 / 60) * 100));
@@ -409,14 +421,14 @@ describe('buildProgressSeries all', () => {
 
     const { buildProgressSeries: fn } = await import('./goalMath');
     const goal = makeGoal({ targetHistory: [makeHistory('2026-08-01', 60, 'WEEK')] });
-    // 80 on Aug 24: runningTarget = 60, so both daily and cumulative = 80/60*100 ≈ 133.3%.
+    // 80 on Aug 24: denominator = 60, so both daily and cumulative = 80/60*100 ≈ 133.3%.
     const entries = [entry('2026-08-24', 80)];
 
     const points = fn(entries, goal, 'all');
 
     const aug24 = points.find((p) => p.entryDate === '2026-08-24');
     expect(aug24?.cumulativeProgress).toBe(round1((80 / 60) * 100));
-    // dailyProgress uses the same denominator (runningTarget), not dayPortion.
+    // dailyProgress uses the same window denominator as cumulative.
     expect(aug24?.dailyProgress).toBe(round1((80 / 60) * 100));
     expect(aug24?.dailyProgress).toBe(aug24?.cumulativeProgress);
   });
@@ -465,18 +477,18 @@ describe('buildProgressSeries all', () => {
 
     const { buildProgressSeries: fn } = await import('./goalMath');
     const goal = makeGoal({ targetHistory: [makeHistory('2026-08-01', 60, 'WEEK')] });
-    // 60 on Aug 3 (Monday = first period start). Aug 3, 10, 17, 24 are Mondays
-    // within the all range (Aug 3 – Aug 30). fixedAllTarget = 4 × 60 = 240.
+    // 60 on Aug 3. The all range Aug 3–30 is 28 days, so the denominator
+    // is 28 × 60/7 = 240.
     const entries = [entry('2026-08-03', 60)];
 
     const points = fn(entries, goal, 'all');
 
-    // fixedAllTarget = 4 × 60 = 240 (Aug 3, 10, 17, 24 Mondays).
+    // fixedAllTarget = 28 days × 60/7 = 240.
     const fixedAllTarget = 4 * 60;
     const aug3 = points.find((p) => p.entryDate === '2026-08-03');
     expect(aug3?.cumulativeProgress).toBe(round1((60 / fixedAllTarget) * 100));
 
-    // On Aug 10 (next period start, no entry): runningTotal still 60, denominator still 240.
+    // On Aug 10 (no entry): numerator still 60, denominator still 240.
     // cumulative stays the same — it does NOT jump to 60/60 = 100%.
     const aug10 = points.find((p) => p.entryDate === '2026-08-10');
     expect(aug10?.cumulativeProgress).toBe(aug3?.cumulativeProgress);
@@ -507,15 +519,15 @@ describe('buildProgressSeries year', () => {
     });
 
     const { buildProgressSeries: fn } = await import('./goalMath');
-    // Annual goal split into weekly periods of 700 (52 weeks × 700 = 36,400).
+    // Weekly target of 700 over the full calendar year.
     const goal = makeGoal({ targetHistory: [makeHistory('2026-01-01', 700, 'WEEK')] });
     // 5000 in the first week (on the first Monday = 2026-01-05).
     const entries = [entry('2026-01-05', 5000)];
 
     const points = fn(entries, goal, 'year');
 
-    // fixedYearTarget = 52 × 700 = 36,400
-    const fixedYearTarget = 52 * 700;
+    // Per-day denominator: 365 days × 700/7 = 36,500.
+    const fixedYearTarget = 365 * 100;
     const expected = round1((5000 / fixedYearTarget) * 100);
 
     const jan5 = points.find((p) => p.entryDate === '2026-01-05');
@@ -555,16 +567,14 @@ describe('buildProgressSeries year', () => {
 
     const points = fn(entries, goal, 'year');
 
-    // Count Mondays (period starts) in 2026 for each target half.
-    // First half (Jan 1 – Jun 30): Mondays on Jan 5 .. Jun 29 = 26 weeks.
-    // Second half (Jul 1 – Dec 31): Mondays on Jul 6 .. Dec 28 = 26 weeks.
-    // fixedYearTarget = 26 × 700 + 26 × 1400 = 18,200 + 36,400 = 54,600
-    const fixedYearTarget = 26 * 700 + 26 * 1400;
+    // Per-day denominator: Jan 1–Jun 30 = 181 days × 100,
+    // Jul 1–Dec 31 = 184 days × 200 → 18,100 + 36,800 = 54,900.
+    const fixedYearTarget = 181 * 100 + 184 * 200;
     const expected = round1((5000 / fixedYearTarget) * 100);
 
     const jan5 = points.find((p) => p.entryDate === '2026-01-05');
     expect(jan5?.cumulativeProgress).toBe(expected);
-    expect(jan5?.cumulativeProgress).toBeLessThan(15); // ~9.2%, not hundreds
+    expect(jan5?.cumulativeProgress).toBeLessThan(15); // ~9.1%, not hundreds
   });
 });
 
@@ -575,5 +585,352 @@ describe('progressBarClass', () => {
     expect(progressBarClass(67)).toBe('bg-blue-500');
     expect(progressBarClass(100)).toBe('bg-green-500');
     expect(progressBarClass(200)).toBe('bg-green-500');
+  });
+});
+
+describe('derivePeriodEquivalents', () => {
+  it('WORKWEEK 500 is 100/active day and 500/week, not 700/week', () => {
+    const eq = derivePeriodEquivalents(500, 'WORKWEEK');
+    expect(eq.day).toBe(100);
+    expect(eq.week).toBe(500);
+    // Month/year extrapolate the weekly pace.
+    expect(eq.year).toBeCloseTo(500 * 365.25 / 7);
+    expect(eq.month).toBeCloseTo(500 * 365.25 / 7 / 12);
+  });
+
+  it('WEEKEND 200 is 100/active day and 200/week, not 700/week', () => {
+    const eq = derivePeriodEquivalents(200, 'WEEKEND');
+    expect(eq.day).toBe(100);
+    expect(eq.week).toBe(200);
+    expect(eq.year).toBeCloseTo(200 * 365.25 / 7);
+    expect(eq.month).toBeCloseTo(200 * 365.25 / 7 / 12);
+  });
+
+  it('DAY and WEEK keep the plain 7-day scaling', () => {
+    expect(derivePeriodEquivalents(100, 'DAY')).toMatchObject({ day: 100, week: 700 });
+    expect(derivePeriodEquivalents(700, 'WEEK')).toMatchObject({ day: 100, week: 700 });
+    expect(derivePeriodEquivalents(700, 'WEEK').year).toBeCloseTo(700 * 365.25 / 7);
+  });
+
+  it('MONTH/YEAR generic equivalents use average lengths', () => {
+    const month = derivePeriodEquivalents(3043.75, 'MONTH');
+    expect(month.day).toBeCloseTo(100);
+    expect(month.week).toBeCloseTo(700);
+    expect(month.month).toBeCloseTo(3043.75);
+    expect(month.year).toBeCloseTo(12 * 3043.75);
+
+    const year = derivePeriodEquivalents(36525, 'YEAR');
+    expect(year.day).toBeCloseTo(100);
+    expect(year.week).toBeCloseTo(700);
+    expect(year.month).toBeCloseTo(36525 / 12);
+    expect(year.year).toBeCloseTo(36525);
+  });
+});
+
+describe('dailyTargetEquivalent', () => {
+  // Week of Mon 2026-08-24 .. Sun 2026-08-30.
+  const mon = new Date(2026, 7, 24);
+  const sat = new Date(2026, 7, 29);
+  const sun = new Date(2026, 7, 30);
+  const goalWith = (targetValue: number, period: TargetHistoryEntry['period']) =>
+    makeGoal({ targetHistory: [makeHistory('2026-01-01', targetValue, period)] });
+
+  it('WORKWEEK is /5 Mon-Fri and 0 on the weekend', () => {
+    const goal = goalWith(500, 'WORKWEEK');
+    expect(dailyTargetEquivalent(goal, mon)).toBe(100);
+    expect(dailyTargetEquivalent(goal, sat)).toBe(0);
+    expect(dailyTargetEquivalent(goal, sun)).toBe(0);
+  });
+
+  it('WEEKEND is /2 Sat-Sun and 0 on weekdays', () => {
+    const goal = goalWith(200, 'WEEKEND');
+    expect(dailyTargetEquivalent(goal, mon)).toBe(0);
+    expect(dailyTargetEquivalent(goal, sat)).toBe(100);
+    expect(dailyTargetEquivalent(goal, sun)).toBe(100);
+  });
+
+  it('MONTH uses the actual calendar month length', () => {
+    const goal = goalWith(2800, 'MONTH');
+    expect(dailyTargetEquivalent(goal, new Date(2026, 1, 10))).toBe(100); // Feb 2026: 28 days
+    expect(dailyTargetEquivalent(goal, new Date(2026, 0, 10))).toBeCloseTo(2800 / 31);
+    expect(dailyTargetEquivalent(goal, new Date(2028, 1, 10))).toBeCloseTo(2800 / 29); // leap Feb
+  });
+
+  it('YEAR uses the actual calendar year length', () => {
+    const goal = goalWith(36500, 'YEAR');
+    expect(dailyTargetEquivalent(goal, new Date(2026, 5, 15))).toBe(100); // 365 days
+    expect(dailyTargetEquivalent(goal, new Date(2028, 5, 15))).toBeCloseTo(36500 / 366);
+  });
+
+  it('pause and pre-history days are 0', () => {
+    const goal = makeGoal({
+      targetHistory: [{ ...makeHistory('2026-01-01', 700), validTo: '2026-01-31' }],
+    });
+    expect(dailyTargetEquivalent(goal, new Date(2025, 11, 31))).toBe(0);
+    expect(dailyTargetEquivalent(goal, new Date(2026, 0, 15))).toBe(100);
+    expect(dailyTargetEquivalent(goal, new Date(2026, 1, 15))).toBe(0);
+    expect(dailyTargetEquivalent(makeGoal(), mon)).toBe(0);
+  });
+});
+
+describe('weeklyTargetEquivalent', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  // Wednesday 2026-02-11; the whole Mon-Sun week is inside February
+  // (28 days) of a 365-day year, so 100/day pace is exact in every period
+  // except WORKWEEK (500) and WEEKEND (200), which are one week's worth.
+  const cases: Array<[TargetHistoryEntry['period'], number, number]> = [
+    ['DAY', 100, 700],
+    ['WEEK', 700, 700],
+    ['WORKWEEK', 500, 500],
+    ['WEEKEND', 200, 200],
+    ['MONTH', 2800, 700],
+    ['YEAR', 36500, 700],
+  ];
+  for (const [period, targetValue, expected] of cases) {
+    it(`sums daily equivalents Mon-Sun for a ${period} target`, async () => {
+      await mockDate(new Date(2026, 1, 11));
+      const { weeklyTargetEquivalent: fn } = await import('./goalMath');
+      const goal = makeGoal({ targetHistory: [makeHistory('2020-01-01', targetValue, period)] });
+      expect(fn(goal)).toBeCloseTo(expected, 6);
+    });
+  }
+
+  it('uses actual month lengths when the week spans two months', async () => {
+    // Wed 2026-01-28; week Mon Jan 26 .. Sun Feb 1.
+    await mockDate(new Date(2026, 0, 28));
+    const { weeklyTargetEquivalent: fn } = await import('./goalMath');
+    const goal = makeGoal({ targetHistory: [makeHistory('2020-01-01', 3100, 'MONTH')] });
+    // Jan 26-31: 6 × 3100/31 = 600; Feb 1: 3100/28.
+    expect(fn(goal)).toBeCloseTo(600 + 3100 / 28, 6);
+  });
+
+  it('honours target changes and pauses inside the week', async () => {
+    await mockDate(new Date(2026, 1, 11)); // Wed; week Mon Feb 9 .. Sun Feb 15
+    const { weeklyTargetEquivalent: fn } = await import('./goalMath');
+    const history: TargetHistoryEntry[] = [
+      { id: 1, goalId: 1, validFrom: '2026-02-01', validTo: '2026-02-11', targetValue: 700, period: 'WEEK' },
+      // Thu-Fri pause, then a WEEKEND target for Sat-Sun.
+      { id: 2, goalId: 1, validFrom: '2026-02-14', targetValue: 200, period: 'WEEKEND' },
+    ];
+    const goal = makeGoal({ targetHistory: history });
+    // Mon-Wed 3 × 100 + Thu-Fri 0 + Sat-Sun 2 × 100 = 500.
+    expect(fn(goal)).toBeCloseTo(500, 6);
+  });
+
+  it('is zero when the whole week is paused', async () => {
+    await mockDate(new Date(2026, 1, 11));
+    const { weeklyTargetEquivalent: fn } = await import('./goalMath');
+    const goal = makeGoal({
+      targetHistory: [{ ...makeHistory('2020-01-01', 700), validTo: '2020-12-31' }],
+    });
+    expect(fn(goal)).toBe(0);
+  });
+});
+
+describe('quickAddDailyAmount', () => {
+  const sat = new Date(2026, 7, 29);
+  const mon = new Date(2026, 7, 24);
+  const goalWith = (targetValue: number, period: TargetHistoryEntry['period']) =>
+    makeGoal({ targetHistory: [makeHistory('2026-01-01', targetValue, period)] });
+
+  it('inserts one active day even on a non-active weekday', () => {
+    expect(quickAddDailyAmount(goalWith(500, 'WORKWEEK'), sat)).toBe(100);
+    expect(quickAddDailyAmount(goalWith(200, 'WEEKEND'), mon)).toBe(100);
+  });
+
+  it('uses actual month/year lengths', () => {
+    expect(quickAddDailyAmount(goalWith(2800, 'MONTH'), new Date(2026, 1, 10))).toBe(100);
+    expect(quickAddDailyAmount(goalWith(36500, 'YEAR'), new Date(2026, 5, 15))).toBe(100);
+    expect(quickAddDailyAmount(goalWith(700, 'WEEK'), mon)).toBe(100);
+    expect(quickAddDailyAmount(goalWith(100, 'DAY'), mon)).toBe(100);
+  });
+
+  it('is 0 during a pause and on/after the validTo day boundary is date-only', () => {
+    const goal = makeGoal({
+      targetHistory: [{ ...makeHistory('2026-01-01', 700), validTo: '2026-08-29' }],
+    });
+    // Late on the validTo day itself the target still covers today.
+    expect(quickAddDailyAmount(goal, new Date(2026, 7, 29, 23, 59))).toBe(100);
+    expect(quickAddDailyAmount(goal, new Date(2026, 7, 30))).toBe(0);
+  });
+});
+
+describe('effectiveHistoryEntry date-only comparison', () => {
+  it('a time of day on the validTo date still counts as covered', () => {
+    const goal = makeGoal({
+      targetHistory: [{ ...makeHistory('2026-08-01', 700), validTo: '2026-08-29' }],
+    });
+    expect(effectiveHistoryEntry(goal, new Date(2026, 7, 29, 0, 1))?.targetValue).toBe(700);
+    expect(effectiveHistoryEntry(goal, new Date(2026, 7, 29, 23, 59))?.targetValue).toBe(700);
+    expect(effectiveHistoryEntry(goal, new Date(2026, 7, 30, 0, 1))).toBeNull();
+  });
+});
+
+describe('buildProgressSeries covered vs pause numerator', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  it('Saturday work on a WORKWEEK goal counts toward the numerator', async () => {
+    await mockDate(TODAY); // Sun 2026-08-30; week Mon Aug 24 .. Sun Aug 30
+    const { buildProgressSeries: fn } = await import('./goalMath');
+    const goal = makeGoal({ targetHistory: [makeHistory('2026-08-01', 500, 'WORKWEEK')] });
+    const points = fn([entry('2026-08-29', 100)], goal, 'week'); // Saturday
+    expect(points).toHaveLength(7);
+    const sat = points.find((p) => p.entryDate === '2026-08-29');
+    // Denominator 500 (Mon-Fri × 100); the covered Saturday entry counts.
+    expect(sat?.cumulativeProgress).toBe(20);
+    expect(sat?.dailyProgress).toBe(20);
+    expect(sat?.cumulativeProgressRaw).toBe(100);
+  });
+
+  it('weekday work on a WEEKEND goal counts toward the numerator', async () => {
+    await mockDate(TODAY);
+    const { buildProgressSeries: fn } = await import('./goalMath');
+    const goal = makeGoal({ targetHistory: [makeHistory('2026-08-01', 200, 'WEEKEND')] });
+    const points = fn([entry('2026-08-24', 50)], goal, 'week'); // Monday
+    const mon = points.find((p) => p.entryDate === '2026-08-24');
+    expect(mon?.cumulativeProgress).toBe(25); // 50 / 200
+    expect(mon?.cumulativeProgressRaw).toBe(50);
+  });
+
+  it('pause entries are excluded from the numerator but kept in raw', async () => {
+    await mockDate(TODAY);
+    const { buildProgressSeries: fn } = await import('./goalMath');
+    const history: TargetHistoryEntry[] = [
+      { id: 1, goalId: 1, validFrom: '2026-08-01', validTo: '2026-08-26', targetValue: 700, period: 'WEEK' },
+      { id: 2, goalId: 1, validFrom: '2026-08-29', targetValue: 700, period: 'WEEK' },
+    ];
+    const goal = makeGoal({ targetHistory: history });
+    // 100 covered (Mon), 100 during the Thu-Fri pause, 100 covered (Sat).
+    const entries = [entry('2026-08-24', 100), entry('2026-08-27', 100), entry('2026-08-29', 100)];
+    const points = fn(entries, goal, 'week');
+    // Denominator: Mon-Wed + Sat-Sun = 5 × 100 = 500.
+    const thu = points.find((p) => p.entryDate === '2026-08-27');
+    expect(thu?.dailyProgress).toBe(0);
+    expect(thu?.dailyProgressRaw).toBe(100);
+    expect(thu?.cumulativeProgress).toBe(20); // only the covered 100 counts
+    expect(thu?.cumulativeProgressRaw).toBe(200);
+    const sun = points.find((p) => p.entryDate === '2026-08-30');
+    expect(sun?.cumulativeProgress).toBe(40); // 200 covered / 500
+    expect(sun?.cumulativeProgressRaw).toBe(300);
+  });
+
+  it('period type changes apply per day in the denominator', async () => {
+    await mockDate(TODAY); // 7d window Mon Aug 24 .. Sun Aug 30
+    const { buildProgressSeries: fn, windowScaledTarget: wst } = await import('./goalMath');
+    const history: TargetHistoryEntry[] = [
+      { id: 1, goalId: 1, validFrom: '2026-08-01', validTo: '2026-08-26', targetValue: 500, period: 'WORKWEEK' },
+      { id: 2, goalId: 1, validFrom: '2026-08-27', targetValue: 200, period: 'WEEKEND' },
+    ];
+    const goal = makeGoal({ targetHistory: history });
+    // Mon-Wed workweek 3 × 100; Thu-Fri weekend-type 0; Sat-Sun 2 × 100.
+    expect(wst(goal, '7d')).toBeCloseTo(500);
+    const points = fn([entry('2026-08-30', 250)], goal, '7d');
+    expect(points[6].cumulativeProgress).toBe(50);
+  });
+
+  it('windowScaledTarget week/year for WORKWEEK and WEEKEND', async () => {
+    await mockDate(TODAY);
+    const { windowScaledTarget: fn } = await import('./goalMath');
+    const workweek = makeGoal({ targetHistory: [makeHistory('2026-01-01', 500, 'WORKWEEK')] });
+    const weekend = makeGoal({ targetHistory: [makeHistory('2026-01-01', 200, 'WEEKEND')] });
+    expect(fn(workweek, 'week')).toBeCloseTo(500);
+    expect(fn(weekend, 'week')).toBeCloseTo(200);
+    // 2026 has 261 weekdays and 104 weekend days.
+    expect(fn(workweek, 'year')).toBeCloseTo(261 * 100);
+    expect(fn(weekend, 'year')).toBeCloseTo(104 * 100);
+  });
+});
+
+describe('pauseStartAfterValidTo', () => {
+  const history: TargetHistoryEntry[] = [
+    { id: 1, goalId: 1, validFrom: '2026-01-01', targetValue: 700, period: 'WEEK' },
+  ];
+
+  it('warns when inserted inside existing open-ended coverage', () => {
+    expect(
+      pauseStartAfterValidTo(history, { validFrom: '2026-02-01', validTo: '2026-02-28' })
+    ).toBe('2026-03-01');
+  });
+
+  it('warns when inserted before later coverage with a gap after validTo', () => {
+    const later: TargetHistoryEntry[] = [
+      { id: 1, goalId: 1, validFrom: '2026-04-01', targetValue: 700, period: 'WEEK' },
+    ];
+    expect(
+      pauseStartAfterValidTo(later, { validFrom: '2026-02-01', validTo: '2026-02-28' })
+    ).toBe('2026-03-01');
+  });
+
+  it('no warning for a seamless hand-over starting the day after validTo', () => {
+    const later: TargetHistoryEntry[] = [
+      { id: 1, goalId: 1, validFrom: '2026-03-01', targetValue: 700, period: 'WEEK' },
+    ];
+    expect(
+      pauseStartAfterValidTo(later, { validFrom: '2026-02-01', validTo: '2026-02-28' })
+    ).toBeNull();
+  });
+
+  it('no warning when simply ending the last target', () => {
+    expect(
+      pauseStartAfterValidTo(history, { validFrom: '2026-01-01', validTo: '2026-02-28' }, 1)
+    ).toBeNull();
+    expect(
+      pauseStartAfterValidTo([], { validFrom: '2026-02-01', validTo: '2026-02-28' })
+    ).toBeNull();
+  });
+
+  it('no warning without validTo', () => {
+    expect(pauseStartAfterValidTo(history, { validFrom: '2026-02-01' })).toBeNull();
+    expect(
+      pauseStartAfterValidTo(history, { validFrom: '2026-02-01', validTo: null })
+    ).toBeNull();
+  });
+
+  it('edit: extending validTo into the next entry warns, excluding itself', () => {
+    const two: TargetHistoryEntry[] = [
+      { id: 1, goalId: 1, validFrom: '2026-01-01', validTo: '2026-01-31', targetValue: 700, period: 'WEEK' },
+      { id: 2, goalId: 1, validFrom: '2026-02-01', targetValue: 700, period: 'WEEK' },
+    ];
+    // Unchanged edit: next starts the day after validTo — no warning.
+    expect(
+      pauseStartAfterValidTo(two, { validFrom: '2026-01-01', validTo: '2026-01-31' }, 1)
+    ).toBeNull();
+    // Extended into February: nothing starts Mar 1 — pause follows.
+    expect(
+      pauseStartAfterValidTo(two, { validFrom: '2026-01-01', validTo: '2026-02-28' }, 1)
+    ).toBe('2026-03-01');
+  });
+});
+
+describe('weeklyComparisonRange / weeklyChange', () => {
+  it('last week ends on the same weekday last week', () => {
+    // Wednesday 2026-08-26.
+    expect(weeklyComparisonRange(new Date(2026, 7, 26))).toEqual({
+      thisWeekFrom: '2026-08-24',
+      thisWeekTo: '2026-08-26',
+      lastWeekFrom: '2026-08-17',
+      lastWeekTo: '2026-08-19',
+    });
+    // Monday: both ranges are a single Monday.
+    expect(weeklyComparisonRange(new Date(2026, 7, 24))).toEqual({
+      thisWeekFrom: '2026-08-24',
+      thisWeekTo: '2026-08-24',
+      lastWeekFrom: '2026-08-17',
+      lastWeekTo: '2026-08-17',
+    });
+    // Sunday: full week vs full week.
+    expect(weeklyComparisonRange(new Date(2026, 7, 30)).lastWeekTo).toBe('2026-08-23');
+  });
+
+  it('zero base is absolute, both zero is no change', () => {
+    expect(weeklyChange(50, 0)).toEqual({ kind: 'absolute', change: 50 });
+    expect(weeklyChange(0, 0)).toEqual({ kind: 'none' });
+    expect(weeklyChange(150, 100)).toEqual({ kind: 'percent', changePct: 50 });
+    expect(weeklyChange(0, 100)).toEqual({ kind: 'percent', changePct: -100 });
   });
 });

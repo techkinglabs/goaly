@@ -14,6 +14,7 @@ import type { ChartRange, Goal } from '../../types';
 import { CHART_RANGE_LABELS, CHART_RANGES } from '../../types';
 import { useChartData } from '../../hooks/useChartData';
 import { windowScaledTarget } from '../../utils/goalMath';
+import { windowTargetForGoal } from '../../utils/chartSeries';
 import { formatNumber, formatPercent } from '../../utils/format';
 import ChartCard from '../ChartCard';
 import EmptyState from '../ui/EmptyState';
@@ -39,16 +40,21 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
   const { data: chartData, isLoading, error, refetch } = useChartData(range, goal.id);
 
   const chartDataWithIdeal = useMemo(() => {
-    const count = chartData.length;
-    if (count === 0) return [];
-    return chartData.map((point, index) => ({
-      entryDate: point.label,
-      dailyProgress: point.goals[goal.id] ?? 0,
-      cumulativeProgress: point.totals[goal.id] ?? 0,
-      dailyProgressRaw: point.dailyRaw[goal.id] ?? 0,
-      cumulativeProgressRaw: point.cumulativeRaw[goal.id] ?? 0,
-      idealProgress: (index / (count - 1)) * 100,
-    }));
+    if (chartData.length === 0) return [];
+    return chartData.map((point) => {
+      // Per-goal ideal path from the backend; it is not index-linear
+      // (workweek/weekend targets, pauses, target changes), and a
+      // single-point window keeps its finite backend value.
+      const ideal = point.idealPaths?.[goal.id];
+      return {
+        entryDate: point.label,
+        dailyProgress: point.goals[goal.id] ?? 0,
+        cumulativeProgress: point.totals[goal.id] ?? 0,
+        dailyProgressRaw: point.dailyRaw[goal.id] ?? 0,
+        cumulativeProgressRaw: point.cumulativeRaw[goal.id] ?? 0,
+        idealProgress: Number.isFinite(ideal) ? (ideal as number) : 0,
+      };
+    });
   }, [chartData, goal.id]);
 
   const maxTotalRaw = useMemo(
@@ -72,13 +78,14 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
 
   const roundTick = (v: number) => Math.round(v * 100) / 100;
 
-  // Total expected raw value across the current window. For rolling day
-  // ranges (7d/30d/365d) this is proportional (periodTarget/days × windowDays),
-  // for calendar ranges it sums whole period targets. Anchors the right axis
+  // Total expected raw value across the current window: the backend's
+  // constant windowTargets denominator when present, otherwise the
+  // frontend's aligned sum of daily equivalents. Anchors the right axis
   // so the target line is always visible regardless of how much the user did.
-  const windowTarget = useMemo(() => windowScaledTarget(goal, range), [goal, range]);
-
-  const rawAxisCeiling = Math.max(maxTotalRaw, windowTarget);
+  const windowTarget = useMemo(
+    () => windowTargetForGoal(chartData, goal.id, windowScaledTarget(goal, range)),
+    [chartData, goal, range]
+  );
 
   // Mirror the percent-axis ticks onto the raw axis, scaled by the window
   // target. So 0%→0, 25%→25% of target, 50%→50% of target, … 100%→target.
@@ -90,6 +97,7 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
   const rawDomainMax = Math.max(
     roundTick((percentDomainMax / 100) * windowTarget),
     maxTotalRaw,
+    1,
   );
 
   const axisClassName = isDarkMode ? 'dark:fill-gray-300' : 'fill-slate-500';

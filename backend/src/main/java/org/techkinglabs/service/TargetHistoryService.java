@@ -67,6 +67,7 @@ public class TargetHistoryService {
      */
     @Transactional
     public TargetHistory addTargetHistory(Long goalId, LocalDate validFrom, LocalDate validTo, BigDecimal value, Period period, Boolean relinkPrevious) {
+        validateTargetValue(value);
         goalRepository.findById(goalId).orElseThrow(() -> new GoalNotFoundException(goalId));
         if (validTo != null && validTo.isBefore(validFrom)) {
             throw new IllegalArgumentException("validTo must not be before validFrom");
@@ -106,6 +107,7 @@ public class TargetHistoryService {
      */
     @Transactional
     public TargetHistory updateTargetHistory(Long goalId, Long historyId, LocalDate validFrom, LocalDate validTo, BigDecimal value, Period period, Boolean relinkPrevious) {
+        validateTargetValue(value);
         TargetHistory history = targetHistoryRepository.findById(historyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Target history not found with id: " + historyId));
         if (!goalId.equals(history.getGoalId())) {
@@ -123,6 +125,20 @@ public class TargetHistoryService {
         TargetHistory saved = targetHistoryRepository.save(history);
         healNullSnapshots(goalId, histories, saved);
         return saved;
+    }
+
+    /**
+     * Service-level mirror of the DTO rules (positive, at most 2 decimal
+     * places ignoring trailing zeros), so internal callers such as goal
+     * creation cannot bypass them. IllegalArgumentException maps to 400.
+     */
+    private static void validateTargetValue(BigDecimal value) {
+        if (value == null || value.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Target value must be positive");
+        }
+        if (!org.techkinglabs.validation.MaxDecimalPlacesValidator.hasAtMostDecimalPlaces(value, 2)) {
+            throw new IllegalArgumentException("Target value must have at most 2 decimal places");
+        }
     }
 
     /**

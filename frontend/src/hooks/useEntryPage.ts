@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { queryKeys } from '../lib/queryClient';
 import { entriesService } from '../services/entriesService';
 import type { EntryPageParams } from '../types';
-import { addDays, startOfWeek, toLocalISODate, today } from '../utils/date';
+import { weeklyComparisonRange } from '../utils/goalMath';
 
 /**
  * One server-side page of entries. Only the visible page is fetched;
@@ -23,24 +23,19 @@ export interface WeeklySummary {
 
 /**
  * This-week and last-week sums for one goal, aggregated by the server —
- * goal stats never need the entry rows themselves.
+ * goal stats never need the entry rows themselves. Last week runs
+ * Monday..the same weekday last week (not the full week), matching the
+ * partial current week.
  */
 export function useGoalWeeklySummary(goalId: number) {
-  const thisWeekStart = startOfWeek(today());
-  const lastWeekStart = addDays(thisWeekStart, -7);
-  const weekFrom = toLocalISODate(thisWeekStart);
+  const range = weeklyComparisonRange();
 
   return useQuery({
-    queryKey: queryKeys.entries.weeklySummary(goalId, weekFrom),
+    queryKey: queryKeys.entries.weeklySummary(goalId, range.thisWeekFrom, range.thisWeekTo),
     queryFn: async ({ signal }): Promise<WeeklySummary> => {
       const [thisWeek, lastWeek] = await Promise.all([
-        entriesService.summary(goalId, weekFrom, toLocalISODate(today()), signal),
-        entriesService.summary(
-          goalId,
-          toLocalISODate(lastWeekStart),
-          toLocalISODate(addDays(thisWeekStart, -1)),
-          signal
-        ),
+        entriesService.summary(goalId, range.thisWeekFrom, range.thisWeekTo, signal),
+        entriesService.summary(goalId, range.lastWeekFrom, range.lastWeekTo, signal),
       ]);
       return { thisWeek: thisWeek.total, lastWeek: lastWeek.total };
     },

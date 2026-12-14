@@ -220,4 +220,46 @@ class GoalServiceTest {
 
         verify(tagService).deleteAssignmentsForGoal(1L);
     }
+
+    @Test
+    void testCreateWeekendGoalOnWeekdayStartsMondaySoItIsActiveToday() {
+        // Clock Wed 2026-01-07: a WEEKEND goal must not wait for
+        // Saturday — validFrom is Monday 2026-01-05, so the goal is
+        // active today and weekday entries snapshot the target (the
+        // chart denominator still accrues Sat-Sun only).
+        when(clock.instant()).thenReturn(Instant.parse("2026-01-07T12:00:00Z"));
+        when(goalRepository.save(any(Goal.class))).thenAnswer(invocation -> {
+            Goal g = invocation.getArgument(0);
+            if (g.getId() == null) g.setId(3L);
+            return g;
+        });
+
+        goalService.createGoal(new Goal(), BigDecimal.valueOf(20), org.techkinglabs.model.Period.WEEKEND);
+
+        verify(targetHistoryService).addTargetHistory(
+                eq(3L),
+                eq(java.time.LocalDate.of(2026, 1, 5)),
+                eq(null),
+                eq(BigDecimal.valueOf(20)),
+                eq(org.techkinglabs.model.Period.WEEKEND));
+    }
+
+    @Test
+    void testStartOfCurrentPeriodWeekendAndWorkweekAlwaysMonday() {
+        // Mon 2026-01-05 .. Sun 2026-01-11: both WEEKEND (created
+        // Mon-Fri, Sat or Sun) and WORKWEEK start on that Monday.
+        java.time.LocalDate monday = java.time.LocalDate.of(2026, 1, 5);
+        for (int d = 0; d < 7; d++) {
+            java.time.LocalDate day = monday.plusDays(d);
+            assertEquals(monday,
+                    GoalService.startOfCurrentPeriod(org.techkinglabs.model.Period.WEEKEND, day),
+                    "WEEKEND on " + day);
+            assertEquals(monday,
+                    GoalService.startOfCurrentPeriod(org.techkinglabs.model.Period.WORKWEEK, day),
+                    "WORKWEEK on " + day);
+            assertEquals(monday,
+                    GoalService.startOfCurrentPeriod(org.techkinglabs.model.Period.WEEK, day),
+                    "WEEK on " + day);
+        }
+    }
 }

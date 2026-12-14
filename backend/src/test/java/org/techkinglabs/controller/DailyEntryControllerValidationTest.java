@@ -230,6 +230,21 @@ class DailyEntryControllerValidationTest {
         verify(dailyEntryService).deleteDailyEntry(999L);
     }
 
+    @Test
+    void getTotalsShouldReturn400ForInvalidWeekFrom() throws Exception {
+        // Service rejects a non-Monday / future weekFrom with
+        // IllegalArgumentException, which must surface as 400, not 500.
+        when(dailyEntryService.getTotalsByGoal(LocalDate.of(2026, 1, 6)))
+                .thenThrow(new IllegalArgumentException("weekFrom must be a Monday"));
+        mockMvc.perform(get("/api/entries/totals").param("weekFrom", "2026-01-06"))
+                .andExpect(status().isBadRequest());
+
+        when(dailyEntryService.getTotalsByGoal(LocalDate.of(2026, 1, 5)))
+                .thenReturn(List.of());
+        mockMvc.perform(get("/api/entries/totals").param("weekFrom", "2026-01-05"))
+                .andExpect(status().isOk());
+    }
+
     private DailyEntry createDailyEntry() {
         DailyEntry dailyEntry = new DailyEntry();
         dailyEntry.setId(1L);

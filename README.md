@@ -31,8 +31,12 @@ shown per week, month and year.
   target snapshot; percentages are not computed for them. If a target
   covering that period is added or edited in later, the null snapshot
   is healed with the now-effective target — null means "unknown", not
-  zero. An existing snapshot is never rewritten, and deleting a target
-  does not null snapshots.
+  zero. Editing an entry's value or note never rewrites its snapshot;
+  moving the entry to another date recomputes it for the new date.
+  Deleting a target does not null snapshots. Inserting a short target
+  inside a longer one does not restore the longer target afterwards:
+  after the inserted target's `validTo` the goal pauses until the user
+  sets the next target (the form warns about this).
 - Multiple daily entries per goal and day (morning walk + evening skating
   are two entries, summed by the chart).
 - Priority: each goal is High, Medium or Low (verbal, not numeric).
@@ -68,8 +72,22 @@ shown per week, month and year.
   Backfilling existing entries issues a few queries per entry, a
   conscious trade-off at single-user scale; batch-loading coefficients
   and projections would be the scaling path.
-- Cumulative progress chart with ideal-path and target lines; the
-  denominator is fixed per period, so the percentage never falls.
+- Cumulative progress chart with ideal-path and target lines. The
+  denominator is proportional per day: every day in the window
+  contributes the daily equivalent of the target effective that day
+  (DAY /1, WEEK /7, WORKWEEK /5 on Mon-Fri only, WEEKEND /2 on
+  Sat-Sun only, MONTH over the actual days in that month, YEAR over
+  the actual days in that year; pause days contribute 0). The backend
+  returns this fixed `windowTargets` denominator and the frontend raw
+  axis/target line use it, so percent and raw scales agree. Entries
+  during a pause count toward raw sums but not toward percentages.
+  In the all-goals "all" range each goal's denominator starts at its
+  own first entry, so a later-starting goal is not penalised by an
+  earlier goal. The ideal path is the accumulated daily-equivalent
+  denominator through each date as a share of the window target.
+  "This week" uses the same daily equivalents summed over Mon-Sun,
+  and the weekly change compares Mon-today with Mon-the same weekday
+  last week (absolute difference only when last week was zero).
 - Server-side pagination, filtering and sorting of entries — the client
   only ever fetches the page it displays. Goal-list and weekly statistics
   come from aggregate endpoints, not from loading entry rows.
@@ -83,11 +101,15 @@ shown per week, month and year.
   rewrite yesterday's progress. The one exception is healing: a null
   snapshot is filled in when a target covering that date appears later,
   because null records missing information, not a measured zero.
-  Non-null snapshots are immutable and deleting a target leaves them.
+  Editing value/note leaves the snapshot untouched (a typo fix does
+  not change the target that applied); changing the entry date
+  recomputes it. Deleting a target leaves snapshots alone.
 - **Effective target by date.** Target history records carry `validFrom`
   and an optional `validTo`; the effective target for a date is the
   record covering it, and period equivalents (per day/week/month/year)
-  are computed from it. Gaps between records are pauses with no
+  are computed from it. A WORKWEEK target is the amount for Mon-Fri
+  and a WEEKEND target the amount for Sat-Sun, so each is also its
+  own weekly equivalent. Gaps between records are pauses with no
   effective target.
 - **Aggregates in the database.** Totals, weekly sums and chart series are
   SQL aggregations (including a native `generate_series` chart query), not
@@ -96,9 +118,11 @@ shown per week, month and year.
   configurable time zone (`APP_TIME_ZONE`, default `Europe/Bratislava`),
   injected as a `Clock` so date logic is testable.
 - **Validation at the boundary.** A goal without an initial target, a
-  half-specified target, negative targets, malformed JSON and overlong
-  fields are all rejected with 400 instead of being silently dropped or
-  surfacing as 500/409.
+  half-specified target, negative targets, targets with more than two
+  decimal places, malformed JSON and overlong fields are all rejected
+  with 400 instead of being silently dropped or surfacing as 500/409.
+  The totals endpoint likewise requires `weekFrom` to be a Monday not
+  in the future.
 
 ## Tech stack
 
@@ -195,7 +219,8 @@ npm run dev
   `sourceGoalId`, `targetGoalId`, `coefficient`, `validFrom`,
   `enabled`, `applyToExisting`; responses report the latest coefficient
   and `generatedCount`
-- `GET /api/chart/data` — cumulative chart series per goal and range
+- `GET /api/chart/data` — cumulative chart series per goal and range,
+  including the fixed per-goal `windowTargets` denominator
 
 ## Authentication
 

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ChartDataPoint, Goal } from '../types';
-import { buildChartRows, buildChartSeries, IDEAL_PATH_KEY } from './chartSeries';
+import {
+  buildChartRows,
+  buildChartSeries,
+  idealKey,
+  windowTargetForGoal,
+} from './chartSeries';
 
 const goal = (id: number, name: string): Goal => ({
   id,
@@ -11,27 +16,37 @@ const goal = (id: number, name: string): Goal => ({
 
 const goals = [goal(1, 'Walking'), goal(2, 'Reading')];
 
-const point = (label: string, totals: Record<number, number>): ChartDataPoint => ({
+const point = (
+  label: string,
+  totals: Record<number, number>,
+  extra: Partial<ChartDataPoint> = {}
+): ChartDataPoint => ({
   label,
   goals: { 1: 10, 2: 5 },
   totals,
   targets: {},
-  // Backend sends the same ideal path per goal; the chart must not draw it twice.
   idealPaths: { 1: 50, 2: 50 },
   cumulativeRaw: { 1: 7000, 2: 35 },
   dailyRaw: { 1: 1000, 2: 5 },
+  ...extra,
 });
 
 describe('buildChartSeries', () => {
-  it('defaults to one cumulative-percent line per goal plus one shared ideal path', () => {
+  it('defaults to one cumulative-percent line plus one ideal path per goal', () => {
     const series = buildChartSeries(goals, {
       showDailyProgress: false,
       showRawValues: false,
       showIdealPath: true,
     });
 
-    expect(series.map((s) => s.key)).toEqual(['total_1', 'total_2', IDEAL_PATH_KEY]);
+    expect(series.map((s) => s.key)).toEqual([
+      'total_1',
+      idealKey(1),
+      'total_2',
+      idealKey(2),
+    ]);
     expect(series.every((s) => s.yAxisId === 'left')).toBe(true);
+    expect(series.filter((s) => s.kind === 'ideal').map((s) => s.goalId)).toEqual([1, 2]);
   });
 
   it('legend contains goal names only, one entry per goal', () => {
@@ -47,20 +62,22 @@ describe('buildChartSeries', () => {
     ]);
   });
 
-  it('daily and raw overlays are labelled per goal and raw uses the right axis', () => {
+  it('daily, raw and ideal overlays are labelled per goal and raw uses the right axis', () => {
     const series = buildChartSeries(goals, {
       showDailyProgress: true,
       showRawValues: true,
-      showIdealPath: false,
+      showIdealPath: true,
     });
 
     expect(series.map((s) => [s.name, s.yAxisId])).toEqual([
       ['Walking', 'left'],
       ['Walking · daily', 'left'],
       ['Walking · raw', 'right'],
+      ['Walking · ideal path', 'left'],
       ['Reading', 'left'],
       ['Reading · daily', 'left'],
       ['Reading · raw', 'right'],
+      ['Reading · ideal path', 'left'],
     ]);
   });
 
@@ -83,13 +100,20 @@ describe('buildChartSeries', () => {
 });
 
 describe('buildChartRows', () => {
-  it('builds one shared ideal path from 0 to 100 across the window', () => {
+  it('uses the backend per-goal idealPaths, not one shared index-linear line', () => {
     const rows = buildChartRows(
-      [point('2026-12-01', { 1: 0, 2: 0 }), point('2026-12-02', { 1: 50, 2: 25 }), point('2026-12-03', { 1: 100, 2: 50 })],
+      [
+        point('2026-12-01', { 1: 0, 2: 0 }, { idealPaths: { 1: 0, 2: 0 } }),
+        // Workweek goal flat over the weekend, weekend goal jumping:
+        // the two ideal paths genuinely differ mid-window.
+        point('2026-12-02', { 1: 50, 2: 25 }, { idealPaths: { 1: 80, 2: 20 } }),
+        point('2026-12-03', { 1: 100, 2: 50 }, { idealPaths: { 1: 100, 2: 100 } }),
+      ],
       [1, 2]
     );
 
-    expect(rows.map((row) => row[IDEAL_PATH_KEY])).toEqual([0, 50, 100]);
+    expect(rows.map((row) => row[idealKey(1)])).toEqual([0, 80, 100]);
+    expect(rows.map((row) => row[idealKey(2)])).toEqual([0, 20, 100]);
     expect(rows[1]).toMatchObject({ entryDate: '2026-12-02', total_1: 50, total_2: 25 });
   });
 
@@ -102,7 +126,45 @@ describe('buildChartRows', () => {
       cumRaw_1: 7000,
       dailyRaw_2: 5,
     });
-    // A single point has no window to span, so the ideal path stays at 0.
-    expect(rows[0][IDEAL_PATH_KEY]).toBe(0);
+  });
+
+  it('a single point keeps its finite backend ideal value', () => {
+    const rows = buildChartRows(
+      [point('2026-12-01', { 1: 12 }, { idealPaths: { 1: 42.5, 2: 10 } })],
+      [1, 2]
+    );
+
+    expect(rows[0][idealKey(1)]).toBe(42.5);
+    expect(Number.isFinite(rows[0][idealKey(1)])).toBe(true);
+  });
+
+  it('missing idealPaths default to 0', () => {
+    const rows = buildChartRows(
+      [point('2026-12-01', { 1: 12 }, { idealPaths: {} })],
+      [1]
+    );
+    expect(rows[0][idealKey(1)]).toBe(0);
+  });
+});
+
+describe('windowTargetForGoal', () => {
+  it('prefers the backend constant windowTargets over the fallback', () => {
+    const data = [
+      point('2026-12-01', {}, { windowTargets: { 1: 500, 2: 200 } }),
+      point('2026-12-02', {}, { windowTargets: { 1: 500, 2: 200 } }),
+    ];
+    expect(windowTargetForGoal(data, 1, 999)).toBe(500);
+    expect(windowTargetForGoal(data, 2, 999)).toBe(200);
+  });
+
+  it('falls back when windowTargets is absent (older payload)', () => {
+    const data = [point('2026-12-01', {}), point('2026-12-02', {})];
+    expect(windowTargetForGoal(data, 1, 999)).toBe(999);
+    expect(windowTargetForGoal([], 1, 999)).toBe(999);
+  });
+
+  it('a backend denominator of 0 (paused window) is honoured, not replaced', () => {
+    const data = [point('2026-12-01', {}, { windowTargets: { 1: 0 } })];
+    expect(windowTargetForGoal(data, 1, 999)).toBe(0);
   });
 });

@@ -93,6 +93,32 @@ class ChartDataServiceTest {
         return h;
     }
 
+
+    private TargetHistory historyRange(LocalDate from, LocalDate to, BigDecimal target, Period period) {
+        TargetHistory h = history(1L, from, target, period);
+        h.setValidTo(to);
+        return h;
+    }
+
+    /** Single-goal series with the given range/window mocked end to end. */
+    private List<ChartDataPoint> singleGoalSeries(String range, LocalDate from, LocalDate to,
+                                                  List<DailyEntryChartView> views,
+                                                  List<TargetHistory> histories) {
+        mockClock(to);
+        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(1L, from, to)).thenReturn(views);
+        when(dailyEntryRepository.findMinEntryDateByGoalId(1L)).thenReturn(from);
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(histories);
+        return chartDataService.getChartDataForGoal(goal(1L), range, to);
+    }
+
+    private List<DailyEntryChartView> dailyViews(LocalDate from, double... actuals) {
+        List<DailyEntryChartView> views = new ArrayList<>();
+        for (int i = 0; i < actuals.length; i++) {
+            views.add(view(from.plusDays(i), actuals[i]));
+        }
+        return views;
+    }
+
     private void mockClock(LocalDate fixed) {
         when(clock.getZone()).thenReturn(ZoneId.of("UTC"));
         when(clock.instant()).thenReturn(fixed.atStartOfDay(ZoneId.of("UTC")).toInstant());
@@ -169,8 +195,11 @@ class ChartDataServiceTest {
         List<ChartDataPoint> series = chartDataService.getChartDataForGoal(g, "all", tuesday);
 
         assertFalse(series.isEmpty());
+        // Proportional denominator: 2 days of a WEEK 10 target = 20/7,
+        // so 12 actual is 420% (not clipped at 100).
+        assertEquals(20.0 / 7, series.getLast().windowTargets().get(1L), 0.0001);
         double cumulative = series.getLast().totals().get(1L);
-        assertEquals(120.0, cumulative, 0.0001);
+        assertEquals(420.0, cumulative, 0.0001);
     }
 
     @Test
@@ -189,7 +218,8 @@ class ChartDataServiceTest {
         List<ChartDataPoint> series = chartDataService.getChartDataForGoal(g, "all", date);
 
         assertFalse(series.isEmpty());
-        assertEquals(50.0, series.getLast().goals().get(1L), 0.0001);
+        // One day of a WEEK 10 target: denominator 10/7, 5 actual = 350%.
+        assertEquals(350.0, series.getLast().goals().get(1L), 0.0001);
     }
 
     @Test
@@ -219,13 +249,14 @@ class ChartDataServiceTest {
 
         // "all" generates daily buckets from first entry (Mar 2) to anchor (Mar 9) = 8 days.
         assertEquals(8, series.size());
-        // windowTarget = 20 (two WEEK periods, each with target=10). On Mar 2:
-        // runningActual=5 → 5/20 = 25%.
+        // windowTarget = 8 days * (WEEK 10 / 7) = 80/7. On Mar 2:
+        // runningActual=5 → 5/(80/7) = 43.8%.
+        assertEquals(80.0 / 7, series.get(0).windowTargets().get(1L), 0.0001);
         double week1Cumulative = series.get(0).totals().get(1L);
-        assertEquals(25.0, week1Cumulative, 0.0001);
-        // After both entries of 5, runningActual=10 → 10/20 = 50%.
+        assertEquals(43.8, week1Cumulative, 0.0001);
+        // After both entries of 5, runningActual=10 → 10/(80/7) = 87.5%.
         double week2Cumulative = series.get(7).totals().get(1L);
-        assertEquals(50.0, week2Cumulative, 0.0001);
+        assertEquals(87.5, week2Cumulative, 0.0001);
     }
 
     @Test
@@ -368,6 +399,10 @@ class ChartDataServiceTest {
         when(dailyEntryRepository.findChartDataForAllGoals(goal1From, anchor))
                 .thenReturn(merge(goalViews(1L, views1), goalViews(2L, views2)));
         when(dailyEntryRepository.findMinEntryDate()).thenReturn(goal1From);
+        when(dailyEntryRepository.findFirstEntryDateByGoalIds(List.of(1L, 2L)))
+                .thenReturn(List.of(
+                        new org.techkinglabs.dto.GoalFirstEntryView(1L, goal1From),
+                        new org.techkinglabs.dto.GoalFirstEntryView(2L, goal2From)));
         when(targetHistoryRepository.findByGoalIdInOrderByGoalIdAscValidFromAsc(List.of(1L, 2L)))
                 .thenReturn(List.of(
                         history(1L, LocalDate.of(2026, 1, 1), BigDecimal.valueOf(10), Period.WEEK),
@@ -379,11 +414,21 @@ class ChartDataServiceTest {
         // "all" range: from earliest entry (Mar 5) to anchor (Mar 10) = 6 days
         assertEquals(6, series.size());
         assertEquals(goal1From.toString(), series.getFirst().label());
-        // First point: goal 1 has 10, goal 2 has 0 (from generate_series).
-        // windowTarget for each goal = 20 (two WEEK periods in [Mar 5, Mar 10]).
-        // Goal 1: 10/20 = 50%.
-        assertEquals(50.0, series.getFirst().goals().get(1L), 0.0001);
+        // Goal 1 denominator: Mar 5-10 = 6 days * 10/7. Goal 2 starts
+        // Mar 8, so its denominator is only Mar 8-10 = 3 days * 10/7 —
+        // it is not penalised for goal 1's earlier start.
+        assertEquals(60.0 / 7, series.getFirst().windowTargets().get(1L), 0.0001);
+        assertEquals(30.0 / 7, series.getFirst().windowTargets().get(2L), 0.0001);
+        // windowTargets is constant on every point.
+        assertEquals(series.getFirst().windowTargets(), series.getLast().windowTargets());
+        // First point: goal 1 has 10 → 10/(60/7) = 116.7%; goal 2 has 0.
+        assertEquals(116.7, series.getFirst().goals().get(1L), 0.0001);
         assertEquals(0.0, series.getFirst().goals().get(2L), 0.0001);
+        // Goal 2 ideal path stays 0 until its own start (Mar 8 = index 3),
+        // then accrues 10/7 per day against its 30/7 denominator.
+        assertEquals(0.0, series.get(2).idealPaths().get(2L), 0.0001);
+        assertEquals(33.3, series.get(3).idealPaths().get(2L), 0.0001);
+        assertEquals(100.0, series.getLast().idealPaths().get(2L), 0.0001);
     }
 
     // --- Combined chart tests ---
@@ -466,6 +511,8 @@ class ChartDataServiceTest {
         assertTrue(point.cumulativeRaw().containsKey(2L));
         assertTrue(point.dailyRaw().containsKey(1L));
         assertTrue(point.dailyRaw().containsKey(2L));
+        assertTrue(point.windowTargets().containsKey(1L));
+        assertTrue(point.windowTargets().containsKey(2L));
     }
 
     // --- Target change mid-period ---
@@ -497,9 +544,11 @@ class ChartDataServiceTest {
         List<ChartDataPoint> series = chartDataService.getChartDataForGoal(g, "all", wed);
 
         assertFalse(series.isEmpty());
-        // Monday: dailyActual=5, effectiveTarget=10 → 50%
-        assertEquals(50.0, series.get(0).goals().get(1L), 0.0001);
-        // Wednesday: dailyActual=5, runningTarget=10 (week's target credited on Monday) → 50%
+        // Denominator Mar 2-4: 10/7 (Mon, old target) + 20/7 + 20/7 = 50/7.
+        // Monday and Wednesday each did 5 → 5/(50/7) = 70%.
+        assertEquals(50.0 / 7, series.get(0).windowTargets().get(1L), 0.0001);
+        assertEquals(70.0, series.get(0).goals().get(1L), 0.0001);
+        assertEquals(70.0, series.get(2).goals().get(1L), 0.0001);
         assertEquals(50.0, series.get(2).goals().get(1L), 0.0001);
         // Target field should reflect the effective target per date
         assertEquals(10.0, series.get(0).targets().get(1L), 0.0001);
@@ -535,16 +584,18 @@ class ChartDataServiceTest {
         List<ChartDataPoint> series = chartDataService.getChartDataForGoal(g, "all", date3);
 
         assertFalse(series.isEmpty());
-        // date1: WEEK target=14, actual=7; windowTarget covers 2 WEEK periods + 13 DAY periods = 67
-        // → 7/67 = 10.4%
+        // Period type change WEEK 14 → DAY 3 on Mar 3. Denominator
+        // Mar 1-15: 2 days * 14/7 + 13 days * 3 = 4 + 39 = 43.
+        assertEquals(43.0, series.get(0).windowTargets().get(1L), 0.0001);
+        // date1: actual=7 → 7/43 = 16.3%
         assertEquals(14.0, series.get(0).targets().get(1L), 0.0001);
-        assertEquals(10.4, series.get(0).goals().get(1L), 0.01);
-        // date2: DAY target=3, actual=2; runningActual=9, windowTarget=67 → 2/67 = 3.0%
+        assertEquals(16.3, series.get(0).goals().get(1L), 0.01);
+        // date2: actual=2 → 2/43 = 4.7%
         assertEquals(3.0, series.get(1).targets().get(1L), 0.0001);
-        assertEquals(3.0, series.get(1).goals().get(1L), 0.01);
-        // date3: DAY target=3, actual=3; runningActual=12, windowTarget=67 → 3/67 = 4.5%
+        assertEquals(4.7, series.get(1).goals().get(1L), 0.01);
+        // date3: actual=3 → 3/43 = 7.0%
         assertEquals(3.0, series.get(2).targets().get(1L), 0.0001);
-        assertEquals(4.5, series.get(2).goals().get(1L), 0.01);
+        assertEquals(7.0, series.get(2).goals().get(1L), 0.01);
     }
 
     // --- validFrom/validTo boundaries ---
@@ -573,12 +624,13 @@ class ChartDataServiceTest {
 
         List<ChartDataPoint> series = chartDataService.getChartDataForGoal(g, "all", wed);
 
-        // Mar 2 (Mon): target=10 (validTo=Mar 2, inclusive) → 10/10 = 100%
+        // Denominator Mar 2-4: 10/7 + 5/7 + 5/7 = 20/7.
+        // Mar 2 (Mon): target=10 (validTo=Mar 2, inclusive), actual 10 → 350%
         assertEquals(10.0, series.get(0).targets().get(1L), 0.0001);
-        assertEquals(100.0, series.get(0).goals().get(1L), 0.0001);
-        // Mar 4 (Wed): target=5 (new entry, validFrom=Mar 3), runningTarget=10 (week credited on Mon) → 5/10 = 50%
+        assertEquals(350.0, series.get(0).goals().get(1L), 0.0001);
+        // Mar 4 (Wed): target=5 (new entry, validFrom=Mar 3), actual 5 → 175%
         assertEquals(5.0, series.get(2).targets().get(1L), 0.0001);
-        assertEquals(50.0, series.get(2).goals().get(1L), 0.0001);
+        assertEquals(175.0, series.get(2).goals().get(1L), 0.0001);
     }
 
     // --- Missing days and zero values ---
@@ -609,8 +661,8 @@ class ChartDataServiceTest {
         // Tuesday has zero daily value
         assertEquals(0.0, series.get(1).dailyRaw().get(1L), 0.0001);
         assertEquals(0.0, series.get(1).goals().get(1L), 0.0001);
-        // Cumulative should still be 50% (5 out of 10)
-        assertEquals(50.0, series.get(1).totals().get(1L), 0.0001);
+        // Cumulative: 5 against a 3-day denominator of 30/7 → 116.7%
+        assertEquals(116.7, series.get(1).totals().get(1L), 0.0001);
     }
 
     // --- Empty goals list and goal without entries ---
@@ -661,9 +713,9 @@ class ChartDataServiceTest {
         List<ChartDataPoint> series = chartDataService.getChartDataForGoal(g, "all", date);
 
         assertFalse(series.isEmpty());
-        // 15/10 = 150%
-        assertEquals(150.0, series.getLast().goals().get(1L), 0.0001);
-        assertEquals(150.0, series.getLast().totals().get(1L), 0.0001);
+        // One day of WEEK 10: denominator 10/7, 15 actual = 1050%, unclipped.
+        assertEquals(1050.0, series.getLast().goals().get(1L), 0.0001);
+        assertEquals(1050.0, series.getLast().totals().get(1L), 0.0001);
     }
 
     @Test
@@ -692,12 +744,11 @@ class ChartDataServiceTest {
         List<ChartDataPoint> series = chartDataService.getChartDataForGoal(g, "all", date3);
 
         assertEquals(3, series.size());
-        // Fixed window denominator (sum of all credited period targets in the
-        // range = 30) ensures cumulative never decreases and can rise above
-        // 100% when the user does more than one full week.
-        assertEquals(33.3, series.get(0).totals().get(1L), 0.01);
-        assertEquals(33.3, series.get(1).totals().get(1L), 0.01);
-        assertEquals(33.3, series.get(2).totals().get(1L), 0.01);
+        // Fixed window denominator (15 days * 10/7 = 150/7) ensures
+        // cumulative never decreases: 10/(150/7) = 46.7% throughout.
+        assertEquals(46.7, series.get(0).totals().get(1L), 0.01);
+        assertEquals(46.7, series.get(1).totals().get(1L), 0.01);
+        assertEquals(46.7, series.get(2).totals().get(1L), 0.01);
     }
 
     @Test
@@ -785,7 +836,7 @@ class ChartDataServiceTest {
     // --- Ideal path test ---
 
     @Test
-    void testIdealPathLinearInterpolation() {
+    void testIdealPathProportionalToDenominator() {
         LocalDate date1 = LocalDate.of(2026, 3, 1);
         LocalDate date3 = LocalDate.of(2026, 3, 3);
         mockClock(date3);
@@ -805,9 +856,295 @@ class ChartDataServiceTest {
         List<ChartDataPoint> series = chartDataService.getChartDataForGoal(g, "all", date3);
 
         assertEquals(3, series.size());
-        // Linear: 0, 50, 100
-        assertEquals(0.0, series.get(0).idealPaths().get(1L), 0.0001);
-        assertEquals(50.0, series.get(1).idealPaths().get(1L), 0.0001);
+        // Cumulative denominator through each date (10/7 per day against
+        // a 30/7 window): 33.3, 66.7, 100 — not index-linear 0/50/100.
+        assertEquals(33.3, series.get(0).idealPaths().get(1L), 0.0001);
+        assertEquals(66.7, series.get(1).idealPaths().get(1L), 0.0001);
         assertEquals(100.0, series.get(2).idealPaths().get(1L), 0.0001);
+    }
+
+    // --- Pause / late start: denominator accrues only on covered days ---
+
+    @Test
+    void testPauseMonToWedResumeThuProportionalDenominator() {
+        LocalDate mon = LocalDate.of(2026, 3, 2);
+        LocalDate thu = mon.plusDays(3);
+        LocalDate sun = mon.plusDays(6);
+        mockClock(thu);
+        List<DailyEntryChartView> views = new ArrayList<>();
+        for (int d = 0; d < 7; d++) {
+            views.add(view(mon.plusDays(d), d == 3 ? 100 : 0));
+        }
+        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(1L, mon, sun))
+                .thenReturn(views);
+        Goal g = goal(1L);
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(
+                historyWithTo(LocalDate.of(2026, 2, 2), LocalDate.of(2026, 3, 1), BigDecimal.valueOf(100)),
+                history(1L, thu, BigDecimal.valueOf(100), Period.WEEK)
+        ));
+
+        List<ChartDataPoint> series = chartDataService.getChartDataForGoal(g, "week", thu);
+
+        // Pause Mon-Wed accrues no denominator; Thu-Sun accrue
+        // 4 * 100/7 = 400/7. Thursday's 100 actual → 175%.
+        assertEquals(400.0 / 7, series.get(3).windowTargets().get(1L), 0.0001);
+        assertEquals(175.0, series.get(3).totals().get(1L), 0.0001);
+        // Ideal path is flat through the pause, then 25% per covered day.
+        assertEquals(0.0, series.get(2).idealPaths().get(1L), 0.0001);
+        assertEquals(25.0, series.get(3).idealPaths().get(1L), 0.0001);
+        assertEquals(100.0, series.getLast().idealPaths().get(1L), 0.0001);
+    }
+
+    @Test
+    void testGoalCreatedMidWeekProportionalDenominator() {
+        LocalDate mon = LocalDate.of(2026, 3, 2);
+        LocalDate wed = mon.plusDays(2);
+        LocalDate sun = mon.plusDays(6);
+        mockClock(wed);
+        List<DailyEntryChartView> views = new ArrayList<>();
+        for (int d = 0; d < 7; d++) {
+            views.add(view(mon.plusDays(d), d == 2 ? 100 : 0));
+        }
+        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(1L, mon, sun))
+                .thenReturn(views);
+        Goal g = goal(1L);
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(
+                history(1L, wed, BigDecimal.valueOf(100), Period.WEEK)
+        ));
+
+        List<ChartDataPoint> series = chartDataService.getChartDataForGoal(g, "week", wed);
+
+        // Denominator Wed-Sun only: 5 * 100/7 = 500/7; 100 actual → 140%.
+        assertEquals(500.0 / 7, series.get(2).windowTargets().get(1L), 0.0001);
+        assertEquals(140.0, series.get(2).totals().get(1L), 0.0001);
+    }
+
+    @Test
+    void testYearTargetStartingInJuneProportionalDenominator() {
+        LocalDate jan1 = LocalDate.of(2026, 1, 1);
+        LocalDate dec31 = LocalDate.of(2026, 12, 31);
+        LocalDate jun15 = LocalDate.of(2026, 6, 15);
+        mockClock(jun15);
+        when(dailyEntryRepository.findChartDataByGoalIdAndDateBetween(1L, jan1, dec31))
+                .thenReturn(List.of(view(jun15, 36500)));
+        Goal g = goal(1L);
+        when(targetHistoryRepository.findByGoalIdOrderByValidFromAsc(1L)).thenReturn(List.of(
+                history(1L, LocalDate.of(2026, 6, 1), BigDecimal.valueOf(36500), Period.YEAR)
+        ));
+
+        List<ChartDataPoint> series = chartDataService.getChartDataForGoal(g, "year", jun15);
+
+        // Denominator accrues only Jun 1 - Dec 31 (214 days) at
+        // 36500/365 = 100/day → 21400; the uncovered Jan-May stretch
+        // contributes nothing. 36500 actual → 170.6%.
+        assertEquals(21400.0, series.getFirst().windowTargets().get(1L), 0.0001);
+        assertEquals(170.6, series.getFirst().totals().get(1L), 0.0001);
+        // Ideal through Jun 15: 15 covered days * 100 / 21400 = 7.0%.
+        assertEquals(7.0, series.getFirst().idealPaths().get(1L), 0.0001);
+    }
+
+    // --- Proportional denominator: every period type ---
+
+    @Test
+    void testDailyEquivalentForEveryPeriodOverAWeek() {
+        LocalDate mon = LocalDate.of(2026, 3, 2);
+        LocalDate sun = mon.plusDays(6);
+        // Targets chosen so each period's daily equivalent is 10 on its
+        // accruing days: DAY 10, WEEK 70/7, WORKWEEK 50/5 (Mon-Fri),
+        // WEEKEND 20/2 (Sat-Sun), MONTH 310/31 (March), YEAR 3650/365.
+        record Case(Period period, double target, double expectedWindow) {}
+        List<Case> cases = List.of(
+                new Case(Period.DAY, 10, 70),
+                new Case(Period.WEEK, 70, 70),
+                new Case(Period.WORKWEEK, 50, 50),
+                new Case(Period.WEEKEND, 20, 20),
+                new Case(Period.MONTH, 310, 70),
+                new Case(Period.YEAR, 3650, 70));
+        for (Case c : cases) {
+            List<ChartDataPoint> series = singleGoalSeries("week", mon, sun,
+                    dailyViews(mon, 0, 0, 0, 0, 0, 0, 0),
+                    List.of(history(1L, LocalDate.of(2026, 1, 1),
+                            BigDecimal.valueOf(c.target()), c.period())));
+            assertEquals(c.expectedWindow(), series.getFirst().windowTargets().get(1L), 0.0001,
+                    c.period().name());
+            assertEquals(100.0, series.getLast().idealPaths().get(1L), 0.0001, c.period().name());
+        }
+    }
+
+    @Test
+    void testMonthDenominatorUsesActualDaysInMonth() {
+        // February 2026 has 28 days: MONTH 280 accrues 10/day.
+        LocalDate feb1 = LocalDate.of(2026, 2, 1);
+        LocalDate feb28 = LocalDate.of(2026, 2, 28);
+        List<ChartDataPoint> series = singleGoalSeries("all", feb1, feb28,
+                List.of(view(feb1, 140), view(feb28, 140)),
+                List.of(history(1L, feb1, BigDecimal.valueOf(280), Period.MONTH)));
+        assertEquals(280.0, series.getFirst().windowTargets().get(1L), 0.0001);
+        assertEquals(50.0, series.getFirst().totals().get(1L), 0.0001);
+        assertEquals(100.0, series.getLast().totals().get(1L), 0.0001);
+        // Ideal after Feb 1: one day of denominator, 10/280 = 3.6%.
+        assertEquals(3.6, series.getFirst().idealPaths().get(1L), 0.0001);
+
+        // Leap February 2024 has 29 days: MONTH 290 also accrues 10/day.
+        LocalDate leapFeb1 = LocalDate.of(2024, 2, 1);
+        LocalDate leapFeb29 = LocalDate.of(2024, 2, 29);
+        List<ChartDataPoint> leap = singleGoalSeries("all", leapFeb1, leapFeb29,
+                List.of(view(leapFeb1, 0), view(leapFeb29, 290)),
+                List.of(history(1L, leapFeb1, BigDecimal.valueOf(290), Period.MONTH)));
+        assertEquals(290.0, leap.getFirst().windowTargets().get(1L), 0.0001);
+        assertEquals(100.0, leap.getLast().totals().get(1L), 0.0001);
+
+        // Crossing a month boundary re-divides by the new month's length:
+        // Jan 30-31 at 310/31 = 10/day, Feb 1-2 at 310/28 per day.
+        LocalDate jan30 = LocalDate.of(2026, 1, 30);
+        LocalDate feb2 = LocalDate.of(2026, 2, 2);
+        List<ChartDataPoint> crossing = singleGoalSeries("all", jan30, feb2,
+                dailyViews(jan30, 0, 0, 0, 0),
+                List.of(history(1L, LocalDate.of(2026, 1, 1), BigDecimal.valueOf(310), Period.MONTH)));
+        assertEquals(20.0 + 2 * (310.0 / 28), crossing.getFirst().windowTargets().get(1L), 0.0001);
+    }
+
+    @Test
+    void testYearDenominatorUsesActualDaysInYear() {
+        // Leap year 2024: YEAR 3660 accrues 10/day over 366 days.
+        LocalDate jan1 = LocalDate.of(2024, 1, 1);
+        LocalDate dec31 = LocalDate.of(2024, 12, 31);
+        List<ChartDataPoint> series = singleGoalSeries("all", jan1, dec31,
+                List.of(view(jan1, 0), view(dec31, 3660)),
+                List.of(history(1L, jan1, BigDecimal.valueOf(3660), Period.YEAR)));
+        assertEquals(3660.0, series.getFirst().windowTargets().get(1L), 0.0001);
+        assertEquals(100.0, series.getLast().totals().get(1L), 0.0001);
+    }
+
+    @Test
+    void testWorkweekWeekendEntryCountsButDenominatorIsWeekdaysOnly() {
+        LocalDate mon = LocalDate.of(2026, 3, 2);
+        LocalDate sun = mon.plusDays(6);
+        // Only entry is Saturday 10, against WORKWEEK 50.
+        List<ChartDataPoint> series = singleGoalSeries("week", mon, sun,
+                dailyViews(mon, 0, 0, 0, 0, 0, 10, 0),
+                List.of(history(1L, LocalDate.of(2026, 1, 1), BigDecimal.valueOf(50), Period.WORKWEEK)));
+
+        assertEquals(50.0, series.getFirst().windowTargets().get(1L), 0.0001);
+        // Saturday is covered (target shown) so the entry counts toward
+        // the percent numerator even though Saturday accrues no
+        // denominator: 10/50 = 20%.
+        assertEquals(50.0, series.get(5).targets().get(1L), 0.0001);
+        assertEquals(20.0, series.get(5).goals().get(1L), 0.0001);
+        assertEquals(20.0, series.get(5).totals().get(1L), 0.0001);
+        // Ideal path reaches 100% on Friday and stays flat over the weekend.
+        assertEquals(100.0, series.get(4).idealPaths().get(1L), 0.0001);
+        assertEquals(100.0, series.get(5).idealPaths().get(1L), 0.0001);
+        assertEquals(100.0, series.get(6).idealPaths().get(1L), 0.0001);
+    }
+
+    @Test
+    void testWeekendWeekdayEntryCountsButDenominatorIsWeekendOnly() {
+        LocalDate mon = LocalDate.of(2026, 3, 2);
+        LocalDate sun = mon.plusDays(6);
+        // Wednesday 5 and Saturday 10, against WEEKEND 20.
+        List<ChartDataPoint> series = singleGoalSeries("week", mon, sun,
+                dailyViews(mon, 0, 0, 5, 0, 0, 10, 0),
+                List.of(history(1L, LocalDate.of(2026, 1, 1), BigDecimal.valueOf(20), Period.WEEKEND)));
+
+        assertEquals(20.0, series.getFirst().windowTargets().get(1L), 0.0001);
+        // Wednesday is covered, so its entry counts: 5/20 = 25%, while
+        // the ideal path has not accrued anything yet.
+        assertEquals(20.0, series.get(2).targets().get(1L), 0.0001);
+        assertEquals(25.0, series.get(2).goals().get(1L), 0.0001);
+        assertEquals(25.0, series.get(2).totals().get(1L), 0.0001);
+        assertEquals(0.0, series.get(2).idealPaths().get(1L), 0.0001);
+        assertEquals(0.0, series.get(4).idealPaths().get(1L), 0.0001);
+        // Saturday: cumulative 15/20 = 75%, ideal 50%; Sunday ideal 100%.
+        assertEquals(75.0, series.get(5).totals().get(1L), 0.0001);
+        assertEquals(50.0, series.get(5).idealPaths().get(1L), 0.0001);
+        assertEquals(100.0, series.get(6).idealPaths().get(1L), 0.0001);
+    }
+
+    @Test
+    void testPauseEntriesExcludedFromPercentButIncludedInRaw() {
+        LocalDate mon = LocalDate.of(2026, 3, 2);
+        LocalDate sat = mon.plusDays(5);
+        // DAY 10 Mon-Tue, pause Wed-Thu, DAY 10 again from Friday.
+        // (Mar 2 2026 is Monday; window Mar 2-7, views every day.)
+        List<ChartDataPoint> series = singleGoalSeries("all", mon, sat,
+                dailyViews(mon, 10, 10, 10, 10, 10, 10),
+                List.of(
+                        historyRange(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 3),
+                                BigDecimal.TEN, Period.DAY),
+                        history(1L, LocalDate.of(2026, 3, 6), BigDecimal.TEN, Period.DAY)));
+
+        // Denominator: Mar 2, 3, 6, 7 covered = 40 (pause days accrue 0).
+        assertEquals(40.0, series.getFirst().windowTargets().get(1L), 0.0001);
+        assertEquals(25.0, series.get(0).totals().get(1L), 0.0001);
+        assertEquals(50.0, series.get(1).totals().get(1L), 0.0001);
+        // Pause days: daily/cumulative percent frozen, raw keeps growing.
+        assertEquals(0.0, series.get(2).goals().get(1L), 0.0001);
+        assertEquals(50.0, series.get(2).totals().get(1L), 0.0001);
+        assertEquals(50.0, series.get(3).totals().get(1L), 0.0001);
+        assertEquals(10.0, series.get(2).dailyRaw().get(1L), 0.0001);
+        assertEquals(30.0, series.get(2).cumulativeRaw().get(1L), 0.0001);
+        assertEquals(40.0, series.get(3).cumulativeRaw().get(1L), 0.0001);
+        assertEquals(0.0, series.get(2).targets().get(1L), 0.0001);
+        // Ideal path flat through the pause too.
+        assertEquals(50.0, series.get(2).idealPaths().get(1L), 0.0001);
+        assertEquals(50.0, series.get(3).idealPaths().get(1L), 0.0001);
+        // Resumed days count again; final percent excludes the 20 paused
+        // actual but raw includes all 60.
+        assertEquals(75.0, series.get(4).totals().get(1L), 0.0001);
+        assertEquals(100.0, series.get(5).totals().get(1L), 0.0001);
+        assertEquals(60.0, series.get(5).cumulativeRaw().get(1L), 0.0001);
+    }
+
+    @Test
+    void testMidMonthStartAccruesFromStartDateOnly() {
+        LocalDate mon = LocalDate.of(2026, 3, 2);
+        LocalDate sun = mon.plusDays(6);
+        // MONTH 310 (10/day in March) starting Wednesday of this week:
+        // bounded week window, denominator Wed-Sun = 50.
+        List<ChartDataPoint> series = singleGoalSeries("week", mon, sun,
+                dailyViews(mon, 0, 0, 50, 0, 0, 0, 0),
+                List.of(history(1L, mon.plusDays(2), BigDecimal.valueOf(310), Period.MONTH)));
+        assertEquals(50.0, series.getFirst().windowTargets().get(1L), 0.0001);
+        assertEquals(100.0, series.get(2).totals().get(1L), 0.0001);
+        assertEquals(0.0, series.get(1).idealPaths().get(1L), 0.0001);
+        assertEquals(20.0, series.get(2).idealPaths().get(1L), 0.0001);
+    }
+
+    @Test
+    void testBoundedAllGoalsRangeUsesFullWindowForLaterStarter() {
+        LocalDate anchor = LocalDate.of(2026, 3, 10);
+        LocalDate from = anchor.minusDays(6);
+        mockClock(anchor);
+        when(goalRepository.findAll()).thenReturn(List.of(goal(1L), goal(2L)));
+        // Goal 2 only has entries near the end, but a bounded range must
+        // not shift its denominator start (that is all-range only).
+        when(dailyEntryRepository.findChartDataForAllGoals(from, anchor)).thenReturn(merge(
+                goalViews(1L, dailyViews(from, 0, 0, 0, 0, 0, 0, 0)),
+                goalViews(2L, dailyViews(from, 0, 0, 0, 0, 0, 0, 70))));
+        when(targetHistoryRepository.findByGoalIdInOrderByGoalIdAscValidFromAsc(List.of(1L, 2L)))
+                .thenReturn(List.of(
+                        history(1L, LocalDate.of(2026, 1, 1), BigDecimal.valueOf(70), Period.WEEK),
+                        history(2L, LocalDate.of(2026, 1, 1), BigDecimal.valueOf(70), Period.WEEK)));
+
+        List<ChartDataPoint> series = chartDataService.getChartDataForAllGoals("7d", anchor);
+
+        assertEquals(70.0, series.getFirst().windowTargets().get(1L), 0.0001);
+        assertEquals(70.0, series.getFirst().windowTargets().get(2L), 0.0001);
+        assertEquals(100.0, series.getLast().totals().get(2L), 0.0001);
+        verify(dailyEntryRepository, never()).findFirstEntryDateByGoalIds(any());
+    }
+
+    @Test
+    void testSinglePointIdealPathIsFinite() {
+        LocalDate date = LocalDate.of(2026, 3, 2);
+        List<ChartDataPoint> series = singleGoalSeries("all", date, date,
+                List.of(view(date, 10)),
+                List.of(history(1L, LocalDate.of(2026, 1, 1), BigDecimal.valueOf(70), Period.WEEK)));
+        assertEquals(1, series.size());
+        // The single day is the whole window: denominator 10, ideal 100%.
+        assertEquals(10.0, series.getFirst().windowTargets().get(1L), 0.0001);
+        assertEquals(100.0, series.getFirst().idealPaths().get(1L), 0.0001);
+        assertEquals(100.0, series.getFirst().totals().get(1L), 0.0001);
     }
 }

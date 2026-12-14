@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ChartDataPoint, ChartRange, Goal } from '../types';
 import { windowScaledTarget } from '../utils/goalMath';
-import { buildChartRows, buildChartSeries, type ChartSeries } from '../utils/chartSeries';
+import { buildChartRows, buildChartSeries, windowTargetForGoal, type ChartSeries } from '../utils/chartSeries';
 import { formatNumber, formatPercent } from '../utils/format';
 import { usePersistedState } from '../hooks/usePersistedState';
 import ChartCard from './ChartCard';
@@ -121,26 +121,33 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
         }, 0);
         // Anchor at least to each visible goal's window target so the "Target"
         // reference line on the right axis is always visible (e.g. 60/week × 30d
-        // = ~257, not just max(data) × 1.1 = ~145).
+        // = ~257, not just max(data) × 1.1 = ~145). The backend's constant
+        // windowTargets denominator wins; windowScaledTarget is the fallback
+        // for older payloads.
         const targetMax = visibleGoalIds.reduce(
             (max, id) => {
                 const goal = goals.find((g) => g.id === id);
                 if (!goal) return max;
-                return Math.max(max, windowScaledTarget(goal, rangeKey));
+                return Math.max(max, windowTargetForGoal(data, id, windowScaledTarget(goal, rangeKey)));
             },
             0,
         );
         const combined = Math.max(dataMax, targetMax);
         return combined > 0 ? Math.round(combined * 1.1) : 1;
-    }, [data, visibleGoalIds, goals]);
+    }, [data, visibleGoalIds, goals, rangeKey]);
 
     const goalTargets = useMemo(
         () =>
             visibleGoalIds.map((id) => {
                 const goal = goals.find((g) => g.id === id);
-                return { id, target: goal ? windowScaledTarget(goal, rangeKey) : 0 };
+                return {
+                    id,
+                    target: goal
+                        ? windowTargetForGoal(data, id, windowScaledTarget(goal, rangeKey))
+                        : 0,
+                };
             }),
-        [visibleGoalIds, goals],
+        [visibleGoalIds, goals, data, rangeKey],
     );
 
     const tooltipStyles = useMemo(
@@ -155,13 +162,10 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
     );
 
     // Colour is stable per goal (position in the full list), so toggling a
-    // goal off does not recolour the rest.
-    const lineStroke = (entry: ChartSeries): string => {
-        if (entry.kind === 'ideal' || entry.goalId === null) {
-            return isDarkMode ? '#9ca3af' : '#64748b';
-        }
-        return colorForIndex(Math.max(0, allGoalIds.indexOf(entry.goalId)));
-    };
+    // goal off does not recolour the rest. Ideal paths are per goal, so
+    // they take their goal's colour (dashed and faded) to stay attributable.
+    const lineStroke = (entry: ChartSeries): string =>
+        colorForIndex(Math.max(0, allGoalIds.indexOf(entry.goalId)));
     const lineDash = (entry: ChartSeries): string | undefined => {
         switch (entry.kind) {
             case 'daily': return '2 3';
@@ -257,7 +261,7 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
                                         if (!entry || entry.kind === 'ideal') {
                                             return [null as unknown as string, null as unknown as string];
                                         }
-                                        const goal = entry.goalId !== null ? goalMap.get(entry.goalId) : undefined;
+                                        const goal = goalMap.get(entry.goalId);
                                         const unit = goal?.unit ?? '';
                                         const payload = (item?.payload ?? {}) as Record<string, number>;
                                         if (entry.kind === 'raw') {
@@ -283,7 +287,7 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
                                         stroke={lineStroke(entry)}
                                         strokeWidth={entry.kind === 'cumulative' ? 2 : 1.5}
                                         strokeDasharray={lineDash(entry)}
-                                        opacity={entry.kind === 'raw' ? 0.45 : entry.kind === 'daily' ? 0.8 : 1}
+                                        opacity={entry.kind === 'raw' ? 0.45 : entry.kind === 'ideal' ? 0.55 : entry.kind === 'daily' ? 0.8 : 1}
                                         dot={entry.kind === 'daily' ? { r: 2 } : false}
                                         activeDot={entry.kind === 'ideal' ? false : { r: 5 }}
                                         isAnimationActive={entry.kind !== 'ideal'}

@@ -10,20 +10,48 @@ import { z } from 'zod';
 import { GOAL_PERIODS, GOAL_PRIORITIES, TARGET_PERIODS, type GoalPeriod, type GoalPriority } from '../types';
 import { isValidISODate } from '../utils/date';
 
+/**
+ * True when the numeric string's value needs at most `max` decimal
+ * places. Semantic, not textual: trailing zeros don't count
+ * ("1.2300" is 2dp), and exponent notation is honoured ("1.234e2" is
+ * 123.4, "1000e-3" is 1). Unparseable input returns true so the
+ * "must be a number" check reports that problem instead.
+ */
+export function hasAtMostDecimalPlaces(value: string, max: number): boolean {
+  const match = /^[+-]?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/.exec(value.trim());
+  if (!match) return true;
+  const [, intPart = '', fracPart = '', fracOnly = '', exponentPart] = match;
+  const fraction = fracOnly || fracPart;
+  // value = digits × 10^scale, with trailing zeros stripped from digits.
+  let digits = (intPart + fraction).replace(/^0+/, '');
+  if (digits === '') return true; // zero
+  let scale = (exponentPart ? Number(exponentPart) : 0) - fraction.length;
+  const trimmed = digits.replace(/0+$/, '');
+  scale += digits.length - trimmed.length;
+  digits = trimmed;
+  const decimalPlaces = Math.max(0, -scale);
+  return decimalPlaces <= max;
+}
+
 /** Required numeric string -> number. Rejects '', whitespace and non-numerics. */
 function numericString(options: {
   fieldLabel: string;
   min?: number;
   minInclusive?: boolean;
   integer?: boolean;
+  maxDecimalPlaces?: number;
 }) {
-  const { fieldLabel, min, minInclusive = true, integer = false } = options;
+  const { fieldLabel, min, minInclusive = true, integer = false, maxDecimalPlaces } = options;
 
   return z
     .string()
     .trim()
     .min(1, `${fieldLabel} is required`)
     .refine((value) => Number.isFinite(Number(value)), `${fieldLabel} must be a number`)
+    .refine(
+      (value) => maxDecimalPlaces === undefined || hasAtMostDecimalPlaces(value, maxDecimalPlaces),
+      `${fieldLabel} must have at most ${maxDecimalPlaces} decimal places`
+    )
     .transform((value) => Number(value))
     .superRefine((value, ctx) => {
       if (integer && !Number.isInteger(value)) {
@@ -44,12 +72,23 @@ function numericString(options: {
 }
 
 /** Optional numeric string -> number | undefined. '' means "not provided". */
-function optionalNumericString(options: { fieldLabel: string; min?: number }) {
-  const { fieldLabel, min = 0 } = options;
+function optionalNumericString(options: {
+  fieldLabel: string;
+  min?: number;
+  maxDecimalPlaces?: number;
+}) {
+  const { fieldLabel, min = 0, maxDecimalPlaces } = options;
 
   return z
     .string()
     .trim()
+    .refine(
+      (value) =>
+        value === '' ||
+        maxDecimalPlaces === undefined ||
+        hasAtMostDecimalPlaces(value, maxDecimalPlaces),
+      `${fieldLabel} must have at most ${maxDecimalPlaces} decimal places`
+    )
     .transform((value) => (value === '' ? undefined : Number(value)))
     .superRefine((value, ctx) => {
       if (value === undefined) return;
@@ -99,10 +138,17 @@ export function goalFormSchema(mode: 'create' | 'edit') {
     description: z.string().trim(),
     priority: z.enum(GOAL_PRIORITIES),
     // A new goal requires an initial target; editing never touches it.
+    // Targets are stored at 2 decimal places, so reject finer input
+    // instead of silently rounding it.
     targetValue:
       mode === 'create'
-        ? numericString({ fieldLabel: 'Target value', min: 0, minInclusive: false })
-        : optionalNumericString({ fieldLabel: 'Target value' }),
+        ? numericString({
+            fieldLabel: 'Target value',
+            min: 0,
+            minInclusive: false,
+            maxDecimalPlaces: 2,
+          })
+        : optionalNumericString({ fieldLabel: 'Target value', maxDecimalPlaces: 2 }),
     period: z.enum(GOAL_PERIODS).optional(),
   })
   .transform((values, ctx) => {
@@ -165,7 +211,12 @@ export const targetHistorySchema = z
   .object({
     validFrom: isoDateString,
     validTo: optionalIsoDateString,
-    targetValue: numericString({ fieldLabel: 'Target value', min: 0, minInclusive: false }),
+    targetValue: numericString({
+      fieldLabel: 'Target value',
+      min: 0,
+      minInclusive: false,
+      maxDecimalPlaces: 2,
+    }),
     period: z.enum(TARGET_PERIODS),
     relinkPrevious: z.boolean().default(true),
   })

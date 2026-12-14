@@ -105,27 +105,85 @@ class DailyEntryServiceTest {
 
     @Test
     void testUpdateDailyEntryAllowsSameDateForSameId() {
+        // Value/note edit on the same date: the snapshot taken when the
+        // entry was logged (4) is preserved even though the effective
+        // target has since changed — it is not recalculated.
         DailyEntry existing = new DailyEntry();
         existing.setId(5L);
         existing.setGoalId(1L);
         existing.setEntryDate(LocalDate.of(2026, 1, 1));
+        existing.setTargetValue(new BigDecimal("4"));
 
         DailyEntry updates = new DailyEntry();
         updates.setId(5L);
         updates.setGoalId(1L);
         updates.setEntryDate(LocalDate.of(2026, 1, 1));
         updates.setActualValue(new BigDecimal("7"));
+        updates.setNote("edited");
 
         when(dailyEntryRepository.findById(5L)).thenReturn(Optional.of(existing));
         when(goalRepository.findById(updates.getGoalId())).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc", org.techkinglabs.model.GoalPriority.MEDIUM)));
-        when(targetHistoryService.getEffectiveTarget(updates.getGoalId(), updates.getEntryDate())).thenReturn(new BigDecimal("9"));
         when(dailyEntryRepository.save(existing)).thenReturn(existing);
 
         DailyEntry result = dailyEntryService.updateDailyEntry(updates.getId(), updates);
 
-        assertEquals(new BigDecimal("9"), result.getTargetValue());
+        assertEquals(new BigDecimal("4"), result.getTargetValue());
         assertEquals(new BigDecimal("7"), result.getActualValue());
+        assertEquals("edited", result.getNote());
+        verify(targetHistoryService, never()).getEffectiveTarget(any(), any());
         verify(dailyEntryRepository).save(existing);
+    }
+
+    @Test
+    void testUpdateSameDateKeepsNullSnapshot() {
+        // Logged during a pause (null snapshot); a same-date edit keeps
+        // null even if a target covers the date by now. (Healing nulls
+        // is TargetHistoryService's job when a target is added, not a
+        // side effect of editing the entry value.)
+        DailyEntry existing = new DailyEntry();
+        existing.setId(6L);
+        existing.setGoalId(1L);
+        existing.setEntryDate(LocalDate.of(2026, 1, 1));
+        existing.setTargetValue(null);
+
+        DailyEntry updates = new DailyEntry();
+        updates.setGoalId(1L);
+        updates.setEntryDate(LocalDate.of(2026, 1, 1));
+        updates.setActualValue(new BigDecimal("7"));
+
+        when(dailyEntryRepository.findById(6L)).thenReturn(Optional.of(existing));
+        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc", org.techkinglabs.model.GoalPriority.MEDIUM)));
+        when(dailyEntryRepository.save(existing)).thenReturn(existing);
+
+        DailyEntry result = dailyEntryService.updateDailyEntry(6L, updates);
+
+        assertNull(result.getTargetValue());
+        verify(targetHistoryService, never()).getEffectiveTarget(any(), any());
+    }
+
+    @Test
+    void testUpdateDateChangeIntoPauseRecalculatesSnapshotToNull() {
+        DailyEntry existing = new DailyEntry();
+        existing.setId(8L);
+        existing.setGoalId(1L);
+        existing.setEntryDate(LocalDate.of(2025, 12, 31));
+        existing.setTargetValue(new BigDecimal("4"));
+
+        DailyEntry updates = new DailyEntry();
+        updates.setGoalId(1L);
+        updates.setEntryDate(LocalDate.of(2026, 1, 1));
+        updates.setActualValue(new BigDecimal("7"));
+
+        when(dailyEntryRepository.findById(8L)).thenReturn(Optional.of(existing));
+        when(goalRepository.findById(1L)).thenReturn(Optional.of(new Goal(1L, null, null, true, "desc", org.techkinglabs.model.GoalPriority.MEDIUM)));
+        // New date is in a pause: no effective target.
+        when(targetHistoryService.getEffectiveTarget(1L, LocalDate.of(2026, 1, 1))).thenReturn(null);
+        when(dailyEntryRepository.save(existing)).thenReturn(existing);
+
+        DailyEntry result = dailyEntryService.updateDailyEntry(8L, updates);
+
+        assertNull(result.getTargetValue());
+        verify(targetHistoryService).getEffectiveTarget(1L, LocalDate.of(2026, 1, 1));
     }
 
     @Test
@@ -154,6 +212,8 @@ class DailyEntryServiceTest {
         DailyEntry result = dailyEntryService.updateDailyEntry(updates.getId(), updates);
 
         assertEquals(LocalDate.of(2026, 1, 1), result.getEntryDate());
+        // Date changed, so the snapshot is recalculated for the new date.
+        assertEquals(new BigDecimal("9"), result.getTargetValue());
         verify(dailyEntryRepository).save(moving);
     }
 
@@ -268,5 +328,31 @@ class DailyEntryServiceTest {
         dailyEntryService.deleteDailyEntry(5L);
         verify(activityMappingService).onEntryDeleted(entry);
         verify(dailyEntryRepository).delete(entry);
+    }
+
+    @Test
+    void testGetTotalsByGoalValidatesWeekFrom() {
+        // Clock is fixed at Thu 2026-01-01 in setUp.
+        // Not a Monday.
+        IllegalArgumentException notMonday = assertThrows(IllegalArgumentException.class,
+                () -> dailyEntryService.getTotalsByGoal(LocalDate.of(2025, 12, 30)));
+        assertTrue(notMonday.getMessage().contains("Monday"));
+        // A future Monday.
+        IllegalArgumentException future = assertThrows(IllegalArgumentException.class,
+                () -> dailyEntryService.getTotalsByGoal(LocalDate.of(2026, 1, 5)));
+        assertTrue(future.getMessage().contains("future"));
+        // Missing.
+        assertThrows(IllegalArgumentException.class,
+                () -> dailyEntryService.getTotalsByGoal(null));
+        verify(dailyEntryRepository, never()).findTotalsByGoal(any(), any());
+
+        // Monday of the current week is accepted and delegated with
+        // today as the inclusive week end.
+        when(dailyEntryRepository.findTotalsByGoal(
+                LocalDate.of(2025, 12, 29), LocalDate.of(2026, 1, 1)))
+                .thenReturn(List.of());
+        assertEquals(List.of(), dailyEntryService.getTotalsByGoal(LocalDate.of(2025, 12, 29)));
+        verify(dailyEntryRepository).findTotalsByGoal(
+                LocalDate.of(2025, 12, 29), LocalDate.of(2026, 1, 1));
     }
 }

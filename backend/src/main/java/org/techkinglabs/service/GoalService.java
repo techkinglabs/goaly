@@ -87,12 +87,19 @@ public class GoalService {
      * Monday–Friday of the current week) are credited against the new target.
      * Without this, {@code getEffectiveTarget(date)} returns null for those
      * days and the chart denominator contributes zero for them.
+     *
+     * <p>WEEKEND deliberately also starts on Monday, not the coming
+     * Saturday: a weekend goal created Mon-Fri must already be active
+     * today (a future validFrom would read as paused/inactive), weekday
+     * entries get a target snapshot and count toward the percent
+     * numerator, and the chart denominator still only accrues on
+     * Sat-Sun. Created Sat/Sun, Monday is the start of the current week
+     * containing that weekend, so the rule is the same every day.
      */
     static LocalDate startOfCurrentPeriod(Period period, LocalDate today) {
         return switch (period) {
             case DAY -> today;
-            case WEEK, WORKWEEK -> today.with(java.time.DayOfWeek.MONDAY);
-            case WEEKEND -> today.with(java.time.DayOfWeek.SATURDAY);
+            case WEEK, WORKWEEK, WEEKEND -> today.with(java.time.DayOfWeek.MONDAY);
             case MONTH -> today.withDayOfMonth(1);
             case YEAR -> today.withDayOfYear(1);
         };

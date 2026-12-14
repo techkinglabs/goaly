@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.techkinglabs.model.GoalPriority;
+import org.techkinglabs.validation.MaxDecimalPlaces;
 import org.techkinglabs.model.Period;
 import java.math.BigDecimal;
 
@@ -20,7 +21,9 @@ public record GoalCreateRequest(
     Boolean active,
     @Size(max = 255, message = "Description is too long") String description,
     @NotNull(message = "Initial target value is required")
-    @Positive(message = "Initial target value must be positive") BigDecimal initialTargetValue,
+    @Positive(message = "Initial target value must be positive")
+    @MaxDecimalPlaces(value = 2, message = "Initial target value must have at most 2 decimal places")
+    BigDecimal initialTargetValue,
     @NotNull(message = "Initial target period is required") Period initialPeriod,
     // Optional: tags to assign at creation. Null/absent means none.
     List<@NotNull @Positive Long> tagIds,
