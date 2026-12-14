@@ -137,7 +137,7 @@ const GoalsView: React.FC<GoalsViewProps> = ({
           </button>
         </div>
 
-        <div className="mb-4 flex items-center gap-2">
+        <div className="mb-4 flex items-center justify-end gap-2">
           <label htmlFor="goal-sort" className="text-sm text-[var(--text-muted)]">
             Sort
           </label>
