@@ -548,8 +548,10 @@ class ChartDataServiceTest {
         // Monday and Wednesday each did 5 → 5/(50/7) = 70%.
         assertEquals(50.0 / 7, series.get(0).windowTargets().get(1L), 0.0001);
         assertEquals(70.0, series.get(0).goals().get(1L), 0.0001);
-        // Cumulative by Wednesday is 10, so 10/(50/7) = 140%.
-        assertEquals(140.0, series.get(2).goals().get(1L), 0.0001);
+        // goals() is daily progress: Wednesday's 5 is also 70% of the
+        // window target. totals() is cumulative: 10/(50/7) = 140%.
+        assertEquals(70.0, series.get(2).goals().get(1L), 0.0001);
+        assertEquals(140.0, series.get(2).totals().get(1L), 0.0001);
         // Target field should reflect the effective target per date
         assertEquals(10.0, series.get(0).targets().get(1L), 0.0001);
         assertEquals(20.0, series.get(2).targets().get(1L), 0.0001);
