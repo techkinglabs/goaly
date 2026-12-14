@@ -145,7 +145,7 @@ const GoalsView: React.FC<GoalsViewProps> = ({
             id="goal-sort"
             value={sortMode}
             onChange={(event) => setStoredSortMode(event.target.value)}
-            className="form-input w-auto py-1.5 text-sm"
+            className="form-input py-1.5 text-sm" style={{ width: 'auto' }}
           >
             {GOAL_SORT_MODES.map((mode) => (
               <option key={mode} value={mode}>
