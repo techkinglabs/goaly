@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Goal, GoalPriority } from '../types';
-import { isGoalSortMode, sortGoals } from './goalSort';
+import {
+  isGoalSortDirection,
+  isGoalSortMode,
+  sortDirectionDescription,
+  sortGoals,
+} from './goalSort';
 import { filterGoalsByTags } from './tags';
 
 const goal = (
@@ -96,5 +101,53 @@ describe('isGoalSortMode', () => {
     expect(isGoalSortMode('createdAt')).toBe(false);
     expect(isGoalSortMode(null)).toBe(false);
     expect(isGoalSortMode(42)).toBe(false);
+  });
+});
+
+describe('sortGoals direction', () => {
+  const goals = [
+    goal(1, 'Low one', 'LOW'),
+    goal(2, 'Zebra high', 'HIGH'),
+    goal(3, 'Medium one', 'MEDIUM'),
+    goal(4, 'Apple high', 'HIGH'),
+  ];
+
+  it('explicit default direction is the natural order of the mode', () => {
+    expect(sortGoals(goals, 'priority', 'default').map((g) => g.id)).toEqual([4, 2, 3, 1]);
+    expect(sortGoals(goals, 'priority')).toEqual(sortGoals(goals, 'priority', 'default'));
+  });
+
+  it('reversed priority puts LOW first and names Z-A within a level', () => {
+    expect(sortGoals(goals, 'priority', 'reversed').map((g) => g.id)).toEqual([1, 3, 2, 4]);
+  });
+
+  it('reversed name sorts Z-A', () => {
+    expect(sortGoals(goals, 'name', 'reversed').map((g) => g.name)).toEqual([
+      'Zebra high',
+      'Medium one',
+      'Low one',
+      'Apple high',
+    ]);
+  });
+
+  it('reversed newest is oldest first, reversed oldest is newest first', () => {
+    expect(sortGoals(goals, 'newest', 'reversed').map((g) => g.id)).toEqual([1, 2, 3, 4]);
+    expect(sortGoals(goals, 'oldest', 'reversed').map((g) => g.id)).toEqual([4, 3, 2, 1]);
+  });
+});
+
+describe('isGoalSortDirection / sortDirectionDescription', () => {
+  it('accepts only default/reversed (stale localStorage falls back)', () => {
+    expect(isGoalSortDirection('default')).toBe(true);
+    expect(isGoalSortDirection('reversed')).toBe(true);
+    expect(isGoalSortDirection('asc')).toBe(false);
+    expect(isGoalSortDirection(null)).toBe(false);
+  });
+
+  it('words each mode/direction for the toggle label', () => {
+    expect(sortDirectionDescription('priority', 'default')).toBe('Highest priority first');
+    expect(sortDirectionDescription('priority', 'reversed')).toBe('Lowest priority first');
+    expect(sortDirectionDescription('name', 'reversed')).toBe('Name Z–A');
+    expect(sortDirectionDescription('newest', 'reversed')).toBe('Oldest first');
   });
 });

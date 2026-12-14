@@ -86,3 +86,15 @@ export const SpinnerIcon: React.FC<IconProps> = ({ className = 'h-5 w-5' }) => (
     />
   </svg>
 );
+
+export const ArrowDownIcon: React.FC<IconProps> = ({ className = 'h-5 w-5' }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    <path d="M12 4v16m0 0l-6-6m6 6l6-6" />
+  </svg>
+);
+
+export const ArrowUpIcon: React.FC<IconProps> = ({ className = 'h-5 w-5' }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    <path d="M12 20V4m0 0l-6 6m6-6l6 6" />
+  </svg>
+);

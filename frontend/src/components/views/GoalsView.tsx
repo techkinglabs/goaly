@@ -10,15 +10,19 @@ import Modal from '../ui/Modal';
 import TagChip from '../ui/TagChip';
 import { useTags } from '../../hooks/useTags';
 import { filterGoalsByTags, toggleTagSelection } from '../../utils/tags';
+import { filterGoalsBySearch } from '../../utils/goalSearch';
 import {
   GOAL_SORT_LABELS,
   GOAL_SORT_MODES,
+  isGoalSortDirection,
   isGoalSortMode,
+  sortDirectionDescription,
   sortGoals,
+  type GoalSortDirection,
   type GoalSortMode,
 } from '../../utils/goalSort';
 import { usePersistedState } from '../../hooks/usePersistedState';
-import { PlusIcon } from '../ui/icons';
+import { ArrowDownIcon, ArrowUpIcon, CloseIcon, PlusIcon } from '../ui/icons';
 
 interface GoalsViewProps {
   goals: Goal[];
@@ -85,13 +89,53 @@ const GoalsView: React.FC<GoalsViewProps> = ({
     'priority'
   );
   const sortMode: GoalSortMode = isGoalSortMode(storedSortMode) ? storedSortMode : 'priority';
-  // Active/inactive filtering happens server-side (the goals prop),
-  // tag OR-filtering here; ordering applies last, within whatever
-  // list remains visible.
-  const visibleGoals = useMemo(
-    () => sortGoals(filterGoalsByTags(goals, activeTagIds), sortMode),
-    [goals, activeTagIds, sortMode]
+  // Direction is relative to the mode ('default' = its natural order,
+  // e.g. Priority highest first); switching mode resets it so a mode
+  // always starts from its natural order. Persisted like the mode.
+  const [storedSortDirection, setStoredSortDirection] = usePersistedState<string>(
+    'goaly.goalSortDirection',
+    'default'
   );
+  const sortDirection: GoalSortDirection = isGoalSortDirection(storedSortDirection)
+    ? storedSortDirection
+    : 'default';
+  const handleSortModeChange = useCallback(
+    (mode: string) => {
+      setStoredSortMode(mode);
+      setStoredSortDirection('default');
+    },
+    [setStoredSortMode, setStoredSortDirection]
+  );
+  // Wildcard search over goal names; deliberately not persisted, so a
+  // reload never opens on a mysteriously empty list.
+  const [searchQuery, setSearchQuery] = useState('');
+  const isSearching = searchQuery.trim() !== '';
+  // Active/inactive filtering happens server-side (the goals prop),
+  // tag OR-filtering and search here; ordering applies last, within
+  // whatever list remains visible.
+  const visibleGoals = useMemo(
+    () =>
+      sortGoals(
+        filterGoalsBySearch(filterGoalsByTags(goals, activeTagIds), searchQuery),
+        sortMode,
+        sortDirection
+      ),
+    [goals, activeTagIds, searchQuery, sortMode, sortDirection]
+  );
+  const emptyTitle = isSearching
+    ? activeTagIds.length > 0
+      ? 'No goals match your search and tags'
+      : 'No goals match your search'
+    : activeTagIds.length > 0
+      ? 'No goals with the selected tags'
+      : undefined;
+  const emptyDescription = isSearching
+    ? activeTagIds.length > 0
+      ? 'Try clearing the search or the tag filter.'
+      : 'Try a different search, or clear it. * matches any characters, ? one character.'
+    : activeTagIds.length > 0
+      ? 'Try clearing the tag filter.'
+      : undefined;
 
   const handleCreate = useCallback(
     async (payload: GoalPayload) => {
@@ -137,22 +181,69 @@ const GoalsView: React.FC<GoalsViewProps> = ({
           </button>
         </div>
 
-        <div className="mb-4 flex items-center justify-end gap-2">
-          <label htmlFor="goal-sort" className="text-sm text-[var(--text-muted)]">
-            Sort
-          </label>
-          <select
-            id="goal-sort"
-            value={sortMode}
-            onChange={(event) => setStoredSortMode(event.target.value)}
-            className="form-input py-1.5 text-sm" style={{ width: 'auto' }}
-          >
-            {GOAL_SORT_MODES.map((mode) => (
-              <option key={mode} value={mode}>
-                {GOAL_SORT_LABELS[mode]}
-              </option>
-            ))}
-          </select>
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[10rem] flex-1">
+            <label htmlFor="goal-search" className="sr-only">
+              Search goals
+            </label>
+            <input
+              id="goal-search"
+              type="text"
+              inputMode="search"
+              autoComplete="off"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search goals (* ?)"
+              title="Wildcard search: * = any characters, ? = one character. Without wildcards, matches part of the name."
+              className="form-input py-1.5 pr-9 text-sm"
+              style={{ marginBottom: 0, paddingRight: '2.25rem' }}
+            />
+            {searchQuery !== '' ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                title="Clear search"
+                className="btn-icon absolute top-1/2 right-1 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <CloseIcon className="h-4 w-4" />
+              </button>
+            ) : null}
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            <label htmlFor="goal-sort" className="text-sm text-[var(--text-muted)]">
+              Sort
+            </label>
+            <select
+              id="goal-sort"
+              value={sortMode}
+              onChange={(event) => handleSortModeChange(event.target.value)}
+              className="form-input py-1.5 text-sm"
+              style={{ width: 'auto', marginBottom: 0 }}
+            >
+              {GOAL_SORT_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {GOAL_SORT_LABELS[mode]}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() =>
+                setStoredSortDirection(sortDirection === 'reversed' ? 'default' : 'reversed')
+              }
+              aria-pressed={sortDirection === 'reversed'}
+              aria-label={`Sort direction: ${sortDirectionDescription(sortMode, sortDirection)}. Activate to reverse.`}
+              title={`${sortDirectionDescription(sortMode, sortDirection)} — click to reverse`}
+              className="btn btn-secondary" style={{ padding: '0.375rem 0.5rem' }}
+            >
+              {sortDirection === 'reversed' ? (
+                <ArrowUpIcon className="h-4 w-4" />
+              ) : (
+                <ArrowDownIcon className="h-4 w-4" />
+              )}
+            </button>
+          </div>
         </div>
 
         {tags.length > 0 ? (
@@ -179,10 +270,8 @@ const GoalsView: React.FC<GoalsViewProps> = ({
 
         <GoalList
           goals={visibleGoals}
-          emptyTitle={activeTagIds.length > 0 ? 'No goals with the selected tags' : undefined}
-          emptyDescription={
-            activeTagIds.length > 0 ? 'Try clearing the tag filter.' : undefined
-          }
+          emptyTitle={emptyTitle}
+          emptyDescription={emptyDescription}
           selectedGoalId={selectedGoalId}
           totalsByGoalId={totalsByGoalId}
           weekTotalsByGoalId={weekTotalsByGoalId}

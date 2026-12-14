@@ -13,6 +13,14 @@ import type { Goal, GoalPriority } from '../types';
  * Every mode ends with a deterministic tie-breaker so equal keys
  * never shuffle between renders. A goal without a priority (older
  * API/cache) counts as MEDIUM, the stored default.
+ *
+ * Direction is relative to the mode, not an absolute asc/desc: each
+ * mode has a natural default order (Priority = highest first,
+ * Name = A–Z, Newest = newest first, Oldest = oldest first) and
+ * 'reversed' flips the whole comparator, tie-breakers included.
+ * GoalsView resets the direction to 'default' whenever the mode
+ * changes, so picking a mode always starts from its natural order;
+ * the toggle then reverses that one mode until the next switch.
  */
 export const GOAL_SORT_MODES = ['priority', 'name', 'newest', 'oldest'] as const;
 
@@ -29,6 +37,30 @@ export function isGoalSortMode(value: unknown): value is GoalSortMode {
   return typeof value === 'string' && (GOAL_SORT_MODES as readonly string[]).includes(value);
 }
 
+export type GoalSortDirection = 'default' | 'reversed';
+
+export function isGoalSortDirection(value: unknown): value is GoalSortDirection {
+  return value === 'default' || value === 'reversed';
+}
+
+/** Human wording of an ordering, for the direction toggle's label. */
+export const GOAL_SORT_DIRECTION_DESCRIPTIONS: Record<
+  GoalSortMode,
+  Record<GoalSortDirection, string>
+> = {
+  priority: { default: 'Highest priority first', reversed: 'Lowest priority first' },
+  name: { default: 'Name A–Z', reversed: 'Name Z–A' },
+  newest: { default: 'Newest first', reversed: 'Oldest first' },
+  oldest: { default: 'Oldest first', reversed: 'Newest first' },
+};
+
+export function sortDirectionDescription(
+  mode: GoalSortMode,
+  direction: GoalSortDirection
+): string {
+  return GOAL_SORT_DIRECTION_DESCRIPTIONS[mode][direction];
+}
+
 const PRIORITY_RANK: Record<GoalPriority, number> = {
   HIGH: 0,
   MEDIUM: 1,
@@ -43,7 +75,7 @@ export function goalPriority(goal: Goal): GoalPriority {
 const byName = (a: Goal, b: Goal): number => a.name.localeCompare(b.name, 'sk');
 const byIdAsc = (a: Goal, b: Goal): number => a.id - b.id;
 
-export function compareGoals(mode: GoalSortMode): (a: Goal, b: Goal) => number {
+function compareGoalsDefault(mode: GoalSortMode): (a: Goal, b: Goal) => number {
   switch (mode) {
     case 'name':
       return (a, b) => byName(a, b) || byIdAsc(a, b);
@@ -60,6 +92,18 @@ export function compareGoals(mode: GoalSortMode): (a: Goal, b: Goal) => number {
   }
 }
 
-export function sortGoals(goals: Goal[], mode: GoalSortMode): Goal[] {
-  return [...goals].sort(compareGoals(mode));
+export function compareGoals(
+  mode: GoalSortMode,
+  direction: GoalSortDirection = 'default'
+): (a: Goal, b: Goal) => number {
+  const compare = compareGoalsDefault(mode);
+  return direction === 'reversed' ? (a, b) => -compare(a, b) : compare;
+}
+
+export function sortGoals(
+  goals: Goal[],
+  mode: GoalSortMode,
+  direction: GoalSortDirection = 'default'
+): Goal[] {
+  return [...goals].sort(compareGoals(mode, direction));
 }
