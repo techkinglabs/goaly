@@ -6,7 +6,13 @@ import type { Goal, GoalPeriod, TargetHistoryEntry } from '../types';
 // backend ChartDataService. Both sides assert the same shared fixture
 // so the copies cannot drift silently. Vitest runs from frontend/,
 // hence the path up to the repo-root shared/ directory.
-import fixture from '../../../shared/window-target-parity.json';
+// Read via fs, not a module import: the Docker build context is
+// frontend/ only, so tsc in the image cannot resolve ../shared.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+const fixture = JSON.parse(
+  readFileSync(resolve(process.cwd(), '../shared/window-target-parity.json'), 'utf8'),
+);
 
 interface ParitySegment {
   validFrom: string;
