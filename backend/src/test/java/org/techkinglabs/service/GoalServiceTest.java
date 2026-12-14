@@ -38,6 +38,9 @@ class GoalServiceTest {
     private ActivityMappingService activityMappingService;
 
     @Mock
+    private TagService tagService;
+
+    @Mock
     private Clock clock;
 
     @InjectMocks
@@ -173,5 +176,48 @@ class GoalServiceTest {
         assertEquals(List.of(covering), goalService.getGoals(true));
         assertEquals(List.of(expired, manualOff), goalService.getGoals(false));
         assertEquals(3, goalService.getGoals(null).size());
+    }
+
+    @Test
+    void updateGoalWithNullTagIdsLeavesTagsUnchanged() {
+        Goal goal = new Goal();
+        goal.setId(1L);
+        when(goalRepository.save(any(Goal.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        goalService.updateGoal(goal, null);
+
+        verify(tagService, never()).assignTags(anyLong(), any());
+    }
+
+    @Test
+    void updateGoalWithEmptyTagIdsClearsTags() {
+        Goal goal = new Goal();
+        goal.setId(1L);
+        when(goalRepository.save(any(Goal.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        goalService.updateGoal(goal, List.of());
+
+        verify(tagService).assignTags(1L, List.of());
+    }
+
+    @Test
+    void createGoalWithUnknownTagRejectedBeforeSavingGoal() {
+        org.mockito.Mockito.doThrow(new IllegalArgumentException("unknown tag"))
+                .when(tagService).validateTagIdsExist(List.of(99L));
+
+        assertThrows(IllegalArgumentException.class, () -> goalService.createGoal(
+                new Goal(), BigDecimal.TEN, org.techkinglabs.model.Period.WEEK, List.of(99L)));
+        verify(goalRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteGoalCleansTagAssignments() {
+        Goal goal = new Goal();
+        goal.setId(1L);
+        when(goalRepository.findById(1L)).thenReturn(Optional.of(goal));
+
+        goalService.deleteGoal(1L);
+
+        verify(tagService).deleteAssignmentsForGoal(1L);
     }
 }

@@ -21,13 +21,15 @@ public class GoalService {
     private final DailyEntryService dailyEntryService;
     private final TargetHistoryService targetHistoryService;
     private final ActivityMappingService activityMappingService;
+    private final TagService tagService;
     private final Clock clock;
 
-    public GoalService(GoalRepository goalRepository, DailyEntryService dailyEntryService, TargetHistoryService targetHistoryService, ActivityMappingService activityMappingService, Clock clock) {
+    public GoalService(GoalRepository goalRepository, DailyEntryService dailyEntryService, TargetHistoryService targetHistoryService, ActivityMappingService activityMappingService, TagService tagService, Clock clock) {
         this.goalRepository = goalRepository;
         this.dailyEntryService = dailyEntryService;
         this.targetHistoryService = targetHistoryService;
         this.activityMappingService = activityMappingService;
+        this.tagService = tagService;
         this.clock = clock;
     }
 
@@ -54,7 +56,18 @@ public class GoalService {
 
     @Transactional
     public Goal createGoal(Goal goal, BigDecimal initialTargetValue, Period initialPeriod) {
+        return createGoal(goal, initialTargetValue, initialPeriod, null);
+    }
+
+    @Transactional
+    public Goal createGoal(Goal goal, BigDecimal initialTargetValue, Period initialPeriod,
+                           java.util.Collection<Long> tagIds) {
+        // Validate first: an unknown tag id must not leave a goal behind.
+        tagService.validateTagIdsExist(tagIds);
         Goal saved = goalRepository.save(goal);
+        if (tagIds != null && !tagIds.isEmpty()) {
+            tagService.assignTags(saved.getId(), tagIds);
+        }
         // Initial target is mandatory (validated on the request), so the
         // goal always starts with a target history entry.
         targetHistoryService.addTargetHistory(
@@ -90,6 +103,20 @@ public class GoalService {
         return goalRepository.save(goal);
     }
 
+    /**
+     * {@code tagIds} null leaves the goal's tags unchanged; an empty
+     * collection clears them; otherwise the set is replaced whole.
+     */
+    @Transactional
+    public Goal updateGoal(Goal goal, java.util.Collection<Long> tagIds) {
+        tagService.validateTagIdsExist(tagIds);
+        Goal saved = goalRepository.save(goal);
+        if (tagIds != null) {
+            tagService.assignTags(saved.getId(), tagIds);
+        }
+        return saved;
+    }
+
     @Transactional
     public void deleteGoal(Long id) {
         Goal goal = goalRepository.findById(id)
@@ -98,6 +125,7 @@ public class GoalService {
         // Mappings first: they own generated entries in other goals
         // (when this goal is the source) and reference this goal.
         activityMappingService.deleteMappingsForGoal(id);
+        tagService.deleteAssignmentsForGoal(id);
         dailyEntryService.deleteDailyEntriesByGoalId(id);
         targetHistoryService.deleteAllTargetHistoryByGoalId(id);
 

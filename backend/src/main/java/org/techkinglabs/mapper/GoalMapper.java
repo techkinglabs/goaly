@@ -3,7 +3,9 @@ package org.techkinglabs.mapper;
 import org.techkinglabs.dto.GoalResponse;
 import org.techkinglabs.dto.GoalCreateRequest;
 import org.techkinglabs.dto.GoalRequest;
+import org.techkinglabs.dto.TagResponse;
 import org.techkinglabs.dto.TargetHistoryResponse;
+import org.techkinglabs.entity.Tag;
 import org.techkinglabs.entity.Goal;
 import org.techkinglabs.entity.TargetHistory;
 import java.time.LocalDate;
@@ -22,6 +24,10 @@ public class GoalMapper {
      * without archiving a merely paused goal on save.
      */
     public static GoalResponse toResponse(Goal goal, List<TargetHistory> targetHistory, LocalDate today) {
+        return toResponse(goal, targetHistory, today, List.of());
+    }
+
+    public static GoalResponse toResponse(Goal goal, List<TargetHistory> targetHistory, LocalDate today, List<Tag> tags) {
         if (goal == null) return null;
         List<TargetHistoryResponse> history = List.of();
         if (targetHistory != null) {
@@ -36,7 +42,8 @@ public class GoalMapper {
             goal.isEffectivelyActive(targetHistory, today),
             goal.isActive(),
             goal.getDescription(),
-            history
+            history,
+            tags == null ? List.of() : tags.stream().map(t -> new TagResponse(t.getId(), t.getName(), t.getColor())).toList()
         );
     }
 

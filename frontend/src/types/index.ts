@@ -22,6 +22,19 @@ export interface TargetHistoryEntry {
   period?: GoalPeriod;
 }
 
+/** A label a goal can carry; a goal may have several tags at once. */
+export interface Tag {
+  id: number;
+  name: string;
+  /** Hex colour like #22c55e. */
+  color: string;
+}
+
+export interface TagPayload {
+  name: string;
+  color: string;
+}
+
 export interface Goal {
   id: number;
   name: string;
@@ -32,6 +45,7 @@ export interface Goal {
   manualActive?: boolean;
   description?: string;
   targetHistory?: TargetHistoryEntry[];
+  tags?: Tag[];
 }
 
 export interface DailyEntry {
@@ -87,6 +101,11 @@ export interface GoalPayload {
   description?: string;
   initialTargetValue?: number;
   initialPeriod?: GoalPeriod;
+  /**
+   * Tag assignment. On update, omitting it leaves tags unchanged and an
+   * empty array clears them; the goal form always sends the full set.
+   */
+  tagIds?: number[];
 }
 
 export interface DailyEntryPayload {

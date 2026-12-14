@@ -35,6 +35,15 @@ shown per week, month and year.
   does not null snapshots.
 - Multiple daily entries per goal and day (morning walk + evening skating
   are two entries, summed by the chart).
+- Tags: a goal can carry several coloured tags at once (Health, Outdoor,
+  Daily) — many-to-many, not a single group. Tag names are unique
+  case-insensitively. The goal list filters by tag with OR semantics
+  (a goal shows when it carries at least one selected tag). Tags are
+  assigned through the goal create/update payloads: on update, an absent
+  `tagIds` leaves tags unchanged, an empty list clears them, and a
+  non-empty list replaces the whole set; unknown tag ids are rejected.
+  Deleting a tag removes it from every goal but never deletes goals;
+  deleting a goal removes its tag assignments.
 - Activity mappings: entries of a source goal (Ice Skating) automatically
   count toward an aggregate target goal (Physical Activity) through a
   generated, linked entry: the source entry's value (in the source
@@ -159,7 +168,10 @@ npm run dev
 ## API overview
 
 - `GET /api/goals`, `POST /api/goals` (initial target value and period are
-  required), `PUT /api/goals/{id}`, `DELETE /api/goals/{id}`
+  required), `PUT /api/goals/{id}`, `DELETE /api/goals/{id}` — goal
+  payloads accept `tagIds`, responses include the goal's `tags`
+- `GET /api/tags`, `POST /api/tags`, `PUT/DELETE /api/tags/{id}` — tag
+  management (`name`, hex `color`); duplicate names (any case) are 400
 - `POST /api/goals/{id}/target`, `PUT/DELETE /api/goals/{id}/target/{historyId}`
 - `GET /api/entries?page&size&goalId&dateFrom&dateTo&sortField&sortDirection`
   — one page of entries with `totalElements`/`totalPages`

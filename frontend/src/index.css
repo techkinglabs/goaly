@@ -484,7 +484,7 @@ body {
 .container-app {
   width: 100%;
   margin: 0;
-  padding: 0 1rem;
+  padding-inline: 1rem;
 }
 
 /* Panels in the split-pane goals view */
@@ -541,6 +541,6 @@ body {
 /* Responsive adjustments */
 @media (max-width: 768px) {
   .container-app {
-    padding: 0 0.5rem;
+    padding-inline: 0.5rem;
   }
 }

@@ -13,6 +13,8 @@ import org.techkinglabs.mapper.GoalMapper;
 import org.techkinglabs.service.GoalService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.techkinglabs.entity.Tag;
+import org.techkinglabs.service.TagService;
 import org.techkinglabs.service.TargetHistoryService;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -26,11 +28,13 @@ public class GoalController {
 
     private final GoalService goalService;
     private final TargetHistoryService targetHistoryService;
+    private final TagService tagService;
     private final Clock clock;
 
-    public GoalController(GoalService goalService, TargetHistoryService targetHistoryService, Clock clock) {
+    public GoalController(GoalService goalService, TargetHistoryService targetHistoryService, TagService tagService, Clock clock) {
         this.goalService = goalService;
         this.targetHistoryService = targetHistoryService;
+        this.tagService = tagService;
         this.clock = clock;
     }
 
@@ -39,31 +43,32 @@ public class GoalController {
         List<Goal> goals = goalService.getGoals(active);
         List<Long> goalIds = goals.stream().map(Goal::getId).toList();
         Map<Long, List<TargetHistory>> histories = targetHistoryService.getTargetHistoryByGoalIds(goalIds);
+        Map<Long, List<Tag>> tags = tagService.getTagsByGoalIds(goalIds);
         return goals.stream()
-                .map(g -> GoalMapper.toResponse(g, histories.get(g.getId()), LocalDate.now(clock)))
+                .map(g -> GoalMapper.toResponse(g, histories.get(g.getId()), LocalDate.now(clock), tags.get(g.getId())))
                 .collect(Collectors.toList());
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<GoalResponse> getGoalById(@PathVariable Long id) {
         return goalService.getGoalById(id)
-                .map(goal -> ResponseEntity.ok(GoalMapper.toResponse(goal, targetHistoryService.getTargetHistory(goal.getId()), LocalDate.now(clock))))
+                .map(goal -> ResponseEntity.ok(GoalMapper.toResponse(goal, targetHistoryService.getTargetHistory(goal.getId()), LocalDate.now(clock), tagService.getTagsForGoal(goal.getId()))))
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
     public ResponseEntity<GoalResponse> createGoal(@RequestBody @Valid GoalCreateRequest goalRequest) {
         Goal goal = GoalMapper.toEntity(goalRequest);
-        Goal createdGoal = goalService.createGoal(goal, goalRequest.initialTargetValue(), goalRequest.initialPeriod());
-        return ResponseEntity.status(201).body(GoalMapper.toResponse(createdGoal, targetHistoryService.getTargetHistory(createdGoal.getId()), LocalDate.now(clock)));
+        Goal createdGoal = goalService.createGoal(goal, goalRequest.initialTargetValue(), goalRequest.initialPeriod(), goalRequest.tagIds());
+        return ResponseEntity.status(201).body(GoalMapper.toResponse(createdGoal, targetHistoryService.getTargetHistory(createdGoal.getId()), LocalDate.now(clock), tagService.getTagsForGoal(createdGoal.getId())));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<GoalResponse> updateGoal(@PathVariable Long id, @RequestBody @Valid GoalRequest goalRequest) {
         Goal goal = goalService.getGoalById(id).orElseThrow(() -> new GoalNotFoundException(id));
         GoalMapper.updateEntityFromRequest(goalRequest, goal);
-        Goal updatedGoal = goalService.updateGoal(goal);
-        return ResponseEntity.ok(GoalMapper.toResponse(updatedGoal, targetHistoryService.getTargetHistory(updatedGoal.getId()), LocalDate.now(clock)));
+        Goal updatedGoal = goalService.updateGoal(goal, goalRequest.tagIds());
+        return ResponseEntity.ok(GoalMapper.toResponse(updatedGoal, targetHistoryService.getTargetHistory(updatedGoal.getId()), LocalDate.now(clock), tagService.getTagsForGoal(updatedGoal.getId())));
     }
 
     @DeleteMapping("/{id}")

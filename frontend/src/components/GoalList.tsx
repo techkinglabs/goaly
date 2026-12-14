@@ -3,6 +3,7 @@ import type { Goal } from '../types';
 import { effectiveGoalTarget, effectiveGoalPeriod, periodLabel, progressBarClass } from '../utils/goalMath';
 import { formatNumber, formatPercent } from '../utils/format';
 import GoalStatusDot from './ui/GoalStatusDot';
+import TagChip from './ui/TagChip';
 import EmptyState from './ui/EmptyState';
 import { PencilIcon, TrashIcon } from './ui/icons';
 
@@ -17,6 +18,9 @@ interface GoalListProps {
   onDelete?: (id: number) => void;
   onSelect?: (goal: Goal) => void;
   deletingGoalId?: number | null;
+  /** Shown instead of the default empty text, e.g. when a tag filter matches nothing. */
+  emptyTitle?: string;
+  emptyDescription?: string;
 }
 
 interface GoalListItemProps {
@@ -106,6 +110,14 @@ const GoalListItem = React.memo<GoalListItemProps>(
           </div>
         </div>
 
+        {goal.tags && goal.tags.length > 0 ? (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {goal.tags.map((tag) => (
+              <TagChip key={tag.id} tag={tag} />
+            ))}
+          </div>
+        ) : null}
+
         <div className="mt-2">
           <div
             className="progress-track h-2 w-full"
@@ -144,14 +156,11 @@ const GoalList: React.FC<GoalListProps> = ({
   onDelete,
   onSelect,
   deletingGoalId = null,
+  emptyTitle = 'No goals yet',
+  emptyDescription = 'Create your first goal to start tracking progress.',
 }) => {
   if (goals.length === 0) {
-    return (
-      <EmptyState
-        title="No goals yet"
-        description="Create your first goal to start tracking progress."
-      />
-    );
+    return <EmptyState title={emptyTitle} description={emptyDescription} />;
   }
 
   return (

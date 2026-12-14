@@ -3,6 +3,7 @@ import type { Goal, GoalPayload, GoalPeriod } from '../types';
 import { PREDEFINED_UNITS, GOAL_PERIODS } from '../types';
 import { goalFormSchema, validate, type GoalFormValues } from '../validation/schemas';
 import FieldError from './ui/FieldError';
+import TagPicker from './TagPicker';
 import { SpinnerIcon } from './ui/icons';
 
 export type GoalFormMode = 'create' | 'edit';
@@ -60,6 +61,11 @@ const GoalForm: React.FC<GoalFormProps> = ({
   // Remount-on-goal-change is handled by the caller via `key`, so deriving the
   // initial state once here is correct and avoids a sync effect.
   const [values, setValues] = useState<GoalFormValues>(() => buildInitialValues(goal));
+  // Seeded from the goal's current tags, so saving an edit without
+  // touching the picker sends the same set back instead of wiping it.
+  const [selectedTagIds, setSelectedTagIds] = useState<number[]>(
+    () => goal?.tags?.map((tag) => tag.id) ?? []
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const setField = useCallback(
@@ -106,13 +112,15 @@ const GoalForm: React.FC<GoalFormProps> = ({
         description: result.data.description,
         initialTargetValue: result.data.initialTargetValue,
         initialPeriod: result.data.initialPeriod,
+        tagIds: selectedTagIds,
       });
 
       if (mode === 'create') {
         setValues(buildInitialValues());
+        setSelectedTagIds([]);
       }
     },
-    [values, onSubmit, mode]
+    [values, onSubmit, mode, selectedTagIds]
   );
 
   const submitLabel = mode === 'create' ? 'Create Goal' : 'Update Goal';
@@ -244,6 +252,14 @@ const GoalForm: React.FC<GoalFormProps> = ({
           </div>
         </>
       ) : null}
+
+      <div className="mb-4">
+        <span className="form-label">Tags</span>
+        <TagPicker selectedTagIds={selectedTagIds} onChange={setSelectedTagIds} />
+        <p className="mt-1 text-xs text-[var(--text-muted)]">
+          A goal can have several tags at once, e.g. Health and Outdoor.
+        </p>
+      </div>
 
       <FieldError message={errors._form} />
 

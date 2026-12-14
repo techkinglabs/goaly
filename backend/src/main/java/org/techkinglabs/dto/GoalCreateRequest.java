@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import java.util.List;
 import org.techkinglabs.model.Period;
 import java.math.BigDecimal;
 
@@ -19,5 +20,7 @@ public record GoalCreateRequest(
     @Size(max = 255, message = "Description is too long") String description,
     @NotNull(message = "Initial target value is required")
     @Positive(message = "Initial target value must be positive") BigDecimal initialTargetValue,
-    @NotNull(message = "Initial target period is required") Period initialPeriod
+    @NotNull(message = "Initial target period is required") Period initialPeriod,
+    // Optional: tags to assign at creation. Null/absent means none.
+    List<@NotNull @Positive Long> tagIds
 ) {}

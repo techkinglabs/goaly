@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import type { DailyEntryPayload, Goal, GoalFilter, GoalPayload } from '../../types';
 import { GOAL_FILTERS, GOAL_FILTER_LABELS } from '../../types';
 import GoalDetail from '../GoalDetail';
@@ -7,6 +7,9 @@ import GoalList from '../GoalList';
 import EmptyState from '../ui/EmptyState';
 import ErrorBoundary from '../ui/ErrorBoundary';
 import Modal from '../ui/Modal';
+import TagChip from '../ui/TagChip';
+import { useTags } from '../../hooks/useTags';
+import { filterGoalsByTags, toggleTagSelection } from '../../utils/tags';
 import { PlusIcon } from '../ui/icons';
 
 interface GoalsViewProps {
@@ -58,6 +61,19 @@ const GoalsView: React.FC<GoalsViewProps> = ({
 }) => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
+  const { tags } = useTags();
+  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
+  // Drop filter selections for tags that no longer exist (deleted in
+  // the picker), otherwise the list would stay empty with no chip to
+  // switch off.
+  const activeTagIds = useMemo(
+    () => selectedTagIds.filter((id) => tags.some((tag) => tag.id === id)),
+    [selectedTagIds, tags]
+  );
+  const visibleGoals = useMemo(
+    () => filterGoalsByTags(goals, activeTagIds),
+    [goals, activeTagIds]
+  );
 
   const handleCreate = useCallback(
     async (payload: GoalPayload) => {
@@ -103,8 +119,34 @@ const GoalsView: React.FC<GoalsViewProps> = ({
           </button>
         </div>
 
+        {tags.length > 0 ? (
+          <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="Filter goals by tag">
+            {tags.map((tag) => (
+              <TagChip
+                key={tag.id}
+                tag={tag}
+                selected={activeTagIds.includes(tag.id)}
+                onClick={() => setSelectedTagIds((previous) => toggleTagSelection(previous, tag.id))}
+              />
+            ))}
+            {activeTagIds.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setSelectedTagIds([])}
+                className="text-xs font-medium text-[var(--accent)] hover:underline"
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
         <GoalList
-          goals={goals}
+          goals={visibleGoals}
+          emptyTitle={activeTagIds.length > 0 ? 'No goals with the selected tags' : undefined}
+          emptyDescription={
+            activeTagIds.length > 0 ? 'Try clearing the tag filter.' : undefined
+          }
           selectedGoalId={selectedGoalId}
           totalsByGoalId={totalsByGoalId}
           weekTotalsByGoalId={weekTotalsByGoalId}

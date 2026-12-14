@@ -9,5 +9,6 @@ public record GoalResponse(
     boolean active,
     boolean manualActive,
     String description,
-    List<TargetHistoryResponse> targetHistory
+    List<TargetHistoryResponse> targetHistory,
+    List<TagResponse> tags
 ) {}
