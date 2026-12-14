@@ -7,6 +7,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.techkinglabs.entity.Goal;
 import org.techkinglabs.service.GoalService;
+import org.techkinglabs.service.TagService;
 import org.techkinglabs.service.TargetHistoryService;
 
 import java.time.Clock;
@@ -23,7 +24,7 @@ class GoalControllerValidationTest {
     void validationErrorShouldReturn400BadRequestNot500InternalServerError() throws Exception {
         GoalService goalService = mock(GoalService.class);
         TargetHistoryService targetHistoryService = mock(TargetHistoryService.class);
-        GoalController controller = new GoalController(goalService, targetHistoryService, Clock.systemUTC());
+        GoalController controller = new GoalController(goalService, targetHistoryService, mock(TagService.class), Clock.systemUTC());
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -42,13 +43,13 @@ class GoalControllerValidationTest {
     void validRequestShouldReturn201Created() throws Exception {
         GoalService goalService = mock(GoalService.class);
         TargetHistoryService targetHistoryService = mock(TargetHistoryService.class);
-        GoalController controller = new GoalController(goalService, targetHistoryService, Clock.systemUTC());
+        GoalController controller = new GoalController(goalService, targetHistoryService, mock(TagService.class), Clock.systemUTC());
 
         Goal createdGoal = new Goal();
         createdGoal.setId(1L);
         createdGoal.setName("Sleep at 23:00");
         createdGoal.setUnit("hours");
-        when(goalService.createGoal(any(Goal.class), any(), any())).thenReturn(createdGoal);
+        when(goalService.createGoal(any(Goal.class), any(), any(), any())).thenReturn(createdGoal);
         when(targetHistoryService.getTargetHistory(1L)).thenReturn(List.of());
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -76,7 +77,7 @@ class GoalControllerValidationTest {
 
     @Test
     void halfSpecifiedInitialTargetShouldReturn400() throws Exception {
-        GoalController controller = new GoalController(mock(GoalService.class), mock(TargetHistoryService.class), Clock.systemUTC());
+        GoalController controller = new GoalController(mock(GoalService.class), mock(TargetHistoryService.class), mock(TagService.class), Clock.systemUTC());
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new org.springframework.http.converter.json.JacksonJsonHttpMessageConverter())
@@ -98,7 +99,7 @@ class GoalControllerValidationTest {
 
     @Test
     void invalidEnumAndOverlongNameShouldReturn400() throws Exception {
-        GoalController controller = new GoalController(mock(GoalService.class), mock(TargetHistoryService.class), Clock.systemUTC());
+        GoalController controller = new GoalController(mock(GoalService.class), mock(TargetHistoryService.class), mock(TagService.class), Clock.systemUTC());
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new org.springframework.http.converter.json.JacksonJsonHttpMessageConverter())
