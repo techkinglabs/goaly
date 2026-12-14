@@ -193,14 +193,9 @@ public class ChartDataService {
             if (start.isBefore(from)) {
                 start = from;
             }
-            NavigableMap<LocalDate, Double> byDate = new TreeMap<>();
-            double running = 0.0;
-            for (LocalDate d = start; !d.isAfter(to); d = d.plusDays(1)) {
-                running += dailyEquivalent(histories, d);
-                byDate.put(d, running);
-            }
+            NavigableMap<LocalDate, Double> byDate = cumulativeDenominator(histories, start, to);
             cumulativeDenominator.put(gid, byDate);
-            windowTargets.put(gid, running);
+            windowTargets.put(gid, byDate.isEmpty() ? 0.0 : byDate.lastEntry().getValue());
         }
         // Constant on every point; share one immutable copy.
         Map<Long, Double> windowTargetsView = Map.copyOf(windowTargets);
@@ -281,13 +276,38 @@ public class ChartDataService {
      * target covers the date (pause / before start / after end) and 0 on
      * the off-days of WORKWEEK (Sat-Sun) and WEEKEND (Mon-Fri) targets.
      */
-    private double dailyEquivalent(List<TargetHistory> histories, LocalDate date) {
+    /**
+     * Cumulative denominator through each date of the inclusive window
+     * [from, to]: the running sum of daily equivalents. The final value
+     * is the window target behind the percent lines. Package-private and
+     * static so the shared parity fixture test can assert the exact
+     * production rule against the frontend's copy
+     * (shared/window-target-parity.json).
+     */
+    static NavigableMap<LocalDate, Double> cumulativeDenominator(
+            List<TargetHistory> histories, LocalDate from, LocalDate to) {
+        NavigableMap<LocalDate, Double> byDate = new TreeMap<>();
+        double running = 0.0;
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+            running += dailyEquivalent(histories, d);
+            byDate.put(d, running);
+        }
+        return byDate;
+    }
+
+    /** Window target: sum of daily equivalents over the inclusive window. */
+    static double windowTarget(List<TargetHistory> histories, LocalDate from, LocalDate to) {
+        NavigableMap<LocalDate, Double> byDate = cumulativeDenominator(histories, from, to);
+        return byDate.isEmpty() ? 0.0 : byDate.lastEntry().getValue();
+    }
+
+    private static double dailyEquivalent(List<TargetHistory> histories, LocalDate date) {
         return TargetHistory.effectiveOn(histories, date)
                 .map(h -> dailyEquivalent(h, date))
                 .orElse(0.0);
     }
 
-    private double dailyEquivalent(TargetHistory history, LocalDate date) {
+    private static double dailyEquivalent(TargetHistory history, LocalDate date) {
         double target = history.getTargetValue().doubleValue();
         DayOfWeek day = date.getDayOfWeek();
         return switch (history.getPeriod()) {

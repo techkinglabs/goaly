@@ -44,8 +44,9 @@ public class GoalController {
         List<Long> goalIds = goals.stream().map(Goal::getId).toList();
         Map<Long, List<TargetHistory>> histories = targetHistoryService.getTargetHistoryByGoalIds(goalIds);
         Map<Long, List<Tag>> tags = tagService.getTagsByGoalIds(goalIds);
+        LocalDate today = LocalDate.now(clock);
         return goals.stream()
-                .map(g -> GoalMapper.toResponse(g, histories.get(g.getId()), LocalDate.now(clock), tags.get(g.getId())))
+                .map(g -> GoalMapper.toResponse(g, histories.get(g.getId()), today, tags.get(g.getId())))
                 .collect(Collectors.toList());
     }
 

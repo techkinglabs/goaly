@@ -6,6 +6,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.techkinglabs.dto.ChartDataPoint;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import tools.jackson.databind.json.JsonMapper;
 import org.techkinglabs.dto.DailyEntryChartView;
 import org.techkinglabs.dto.GoalChartView;
 import org.techkinglabs.entity.Goal;
@@ -16,6 +18,8 @@ import org.techkinglabs.repository.GoalRepository;
 import org.techkinglabs.repository.TargetHistoryRepository;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -1148,5 +1152,63 @@ class ChartDataServiceTest {
         assertEquals(10.0, series.getFirst().windowTargets().get(1L), 0.0001);
         assertEquals(100.0, series.getFirst().idealPaths().get(1L), 0.0001);
         assertEquals(100.0, series.getFirst().totals().get(1L), 0.0001);
+    }
+
+    // --- Shared parity fixture (backend/frontend denominator rule) ---
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ParityFixture(List<ParityCase> cases) {
+    }
+
+    private record ParityCase(String name, List<ParitySegment> history,
+                              ParityWindow window, double expectedWindowTarget) {
+    }
+
+    private record ParitySegment(String validFrom, String validTo, double value, Period period) {
+    }
+
+    private record ParityWindow(String from, String to) {
+    }
+
+    /**
+     * The denominator rule exists twice: here and in the frontend's
+     * goalMath.ts (sumDailyEquivalents). Both sides assert the same
+     * shared/window-target-parity.json cases so the copies cannot drift
+     * silently. CI runs backend tests from backend/, hence ../shared;
+     * the plain shared/ fallback covers running from the repo root.
+     */
+    @Test
+    void windowTargetMatchesSharedParityFixture() throws Exception {
+        Path fixture = List.of(
+                        Path.of("../shared/window-target-parity.json"),
+                        Path.of("shared/window-target-parity.json"))
+                .stream()
+                .filter(Files::exists)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(
+                        "shared/window-target-parity.json not found from " + Path.of("").toAbsolutePath()));
+        ParityFixture parsed = JsonMapper.builder().build()
+                .readValue(fixture.toFile(), ParityFixture.class);
+        assertFalse(parsed.cases().isEmpty(), "parity fixture must contain cases");
+
+        for (ParityCase parityCase : parsed.cases()) {
+            List<TargetHistory> histories = parityCase.history().stream()
+                    .map(segment -> {
+                        TargetHistory h = new TargetHistory();
+                        h.setGoalId(1L);
+                        h.setValidFrom(LocalDate.parse(segment.validFrom()));
+                        h.setValidTo(segment.validTo() != null
+                                ? LocalDate.parse(segment.validTo()) : null);
+                        h.setTargetValue(BigDecimal.valueOf(segment.value()));
+                        h.setPeriod(segment.period());
+                        return h;
+                    })
+                    .toList();
+            double actual = ChartDataService.windowTarget(histories,
+                    LocalDate.parse(parityCase.window().from()),
+                    LocalDate.parse(parityCase.window().to()));
+            assertEquals(parityCase.expectedWindowTarget(), actual, 1e-6,
+                    () -> "parity case " + parityCase.name());
+        }
     }
 }

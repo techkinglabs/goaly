@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -61,7 +62,7 @@ public class GoalService {
 
     @Transactional
     public Goal createGoal(Goal goal, BigDecimal initialTargetValue, Period initialPeriod,
-                           java.util.Collection<Long> tagIds) {
+                           Collection<Long> tagIds) {
         // Validate first: an unknown tag id must not leave a goal behind.
         tagService.validateTagIdsExist(tagIds);
         Goal saved = goalRepository.save(goal);
@@ -115,7 +116,7 @@ public class GoalService {
      * collection clears them; otherwise the set is replaced whole.
      */
     @Transactional
-    public Goal updateGoal(Goal goal, java.util.Collection<Long> tagIds) {
+    public Goal updateGoal(Goal goal, Collection<Long> tagIds) {
         tagService.validateTagIdsExist(tagIds);
         Goal saved = goalRepository.save(goal);
         if (tagIds != null) {

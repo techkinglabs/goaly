@@ -1,0 +1,317 @@
+{
+  "description": "Shared parity fixture: window-target denominator = sum of daily equivalents over the inclusive window. Pause days contribute 0; overlapping segments resolve to the latest validFrom. Asserted by backend ChartDataServiceTest and frontend windowTargetParity.test.ts.",
+  "cases": [
+    {
+      "name": "week-full-week",
+      "history": [
+        {
+          "validFrom": "2026-02-23",
+          "validTo": null,
+          "value": 70,
+          "period": "WEEK"
+        }
+      ],
+      "window": {
+        "from": "2026-03-02",
+        "to": "2026-03-08"
+      },
+      "expectedWindowTarget": 70.0
+    },
+    {
+      "name": "week-partial-window",
+      "history": [
+        {
+          "validFrom": "2026-02-23",
+          "validTo": null,
+          "value": 70,
+          "period": "WEEK"
+        }
+      ],
+      "window": {
+        "from": "2026-03-02",
+        "to": "2026-03-04"
+      },
+      "expectedWindowTarget": 30.0
+    },
+    {
+      "name": "day-target",
+      "history": [
+        {
+          "validFrom": "2026-03-01",
+          "validTo": null,
+          "value": 5,
+          "period": "DAY"
+        }
+      ],
+      "window": {
+        "from": "2026-03-02",
+        "to": "2026-03-04"
+      },
+      "expectedWindowTarget": 15.0
+    },
+    {
+      "name": "month-real-length-partial",
+      "history": [
+        {
+          "validFrom": "2026-03-01",
+          "validTo": null,
+          "value": 310,
+          "period": "MONTH"
+        }
+      ],
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-15"
+      },
+      "expectedWindowTarget": 150.0
+    },
+    {
+      "name": "month-leap-february-full",
+      "history": [
+        {
+          "validFrom": "2028-02-01",
+          "validTo": null,
+          "value": 290,
+          "period": "MONTH"
+        }
+      ],
+      "window": {
+        "from": "2028-02-01",
+        "to": "2028-02-29"
+      },
+      "expectedWindowTarget": 290.0
+    },
+    {
+      "name": "month-boundary",
+      "history": [
+        {
+          "validFrom": "2026-03-01",
+          "validTo": null,
+          "value": 310,
+          "period": "MONTH"
+        }
+      ],
+      "window": {
+        "from": "2026-03-29",
+        "to": "2026-04-04"
+      },
+      "expectedWindowTarget": 71.3333333333
+    },
+    {
+      "name": "year-leap-partial",
+      "history": [
+        {
+          "validFrom": "2028-01-01",
+          "validTo": null,
+          "value": 3660,
+          "period": "YEAR"
+        }
+      ],
+      "window": {
+        "from": "2028-01-01",
+        "to": "2028-02-29"
+      },
+      "expectedWindowTarget": 600.0
+    },
+    {
+      "name": "year-boundary-leap-to-nonleap",
+      "history": [
+        {
+          "validFrom": "2028-01-01",
+          "validTo": null,
+          "value": 3660,
+          "period": "YEAR"
+        }
+      ],
+      "window": {
+        "from": "2028-12-30",
+        "to": "2029-01-02"
+      },
+      "expectedWindowTarget": 40.0547945205
+    },
+    {
+      "name": "workweek-full-week",
+      "history": [
+        {
+          "validFrom": "2026-03-02",
+          "validTo": null,
+          "value": 500,
+          "period": "WORKWEEK"
+        }
+      ],
+      "window": {
+        "from": "2026-03-02",
+        "to": "2026-03-08"
+      },
+      "expectedWindowTarget": 500.0
+    },
+    {
+      "name": "workweek-across-weekend",
+      "history": [
+        {
+          "validFrom": "2026-03-02",
+          "validTo": null,
+          "value": 500,
+          "period": "WORKWEEK"
+        }
+      ],
+      "window": {
+        "from": "2026-03-06",
+        "to": "2026-03-09"
+      },
+      "expectedWindowTarget": 200.0
+    },
+    {
+      "name": "weekend-full-week",
+      "history": [
+        {
+          "validFrom": "2026-03-02",
+          "validTo": null,
+          "value": 200,
+          "period": "WEEKEND"
+        }
+      ],
+      "window": {
+        "from": "2026-03-02",
+        "to": "2026-03-08"
+      },
+      "expectedWindowTarget": 200.0
+    },
+    {
+      "name": "weekend-partial-window",
+      "history": [
+        {
+          "validFrom": "2026-03-02",
+          "validTo": null,
+          "value": 200,
+          "period": "WEEKEND"
+        }
+      ],
+      "window": {
+        "from": "2026-03-04",
+        "to": "2026-03-07"
+      },
+      "expectedWindowTarget": 100.0
+    },
+    {
+      "name": "pause-gap",
+      "history": [
+        {
+          "validFrom": "2026-03-02",
+          "validTo": "2026-03-08",
+          "value": 70,
+          "period": "WEEK"
+        },
+        {
+          "validFrom": "2026-03-16",
+          "validTo": null,
+          "value": 70,
+          "period": "WEEK"
+        }
+      ],
+      "window": {
+        "from": "2026-03-02",
+        "to": "2026-03-22"
+      },
+      "expectedWindowTarget": 140.0
+    },
+    {
+      "name": "period-change-mid-window",
+      "history": [
+        {
+          "validFrom": "2026-02-23",
+          "validTo": "2026-03-08",
+          "value": 70,
+          "period": "WEEK"
+        },
+        {
+          "validFrom": "2026-03-09",
+          "validTo": null,
+          "value": 620,
+          "period": "MONTH"
+        }
+      ],
+      "window": {
+        "from": "2026-03-02",
+        "to": "2026-03-15"
+      },
+      "expectedWindowTarget": 210.0
+    },
+    {
+      "name": "target-change-mid-window",
+      "history": [
+        {
+          "validFrom": "2026-02-23",
+          "validTo": "2026-03-04",
+          "value": 70,
+          "period": "WEEK"
+        },
+        {
+          "validFrom": "2026-03-05",
+          "validTo": null,
+          "value": 140,
+          "period": "WEEK"
+        }
+      ],
+      "window": {
+        "from": "2026-03-02",
+        "to": "2026-03-08"
+      },
+      "expectedWindowTarget": 110.0
+    },
+    {
+      "name": "overlapping-latest-valid-from-wins",
+      "history": [
+        {
+          "validFrom": "2026-03-02",
+          "validTo": null,
+          "value": 70,
+          "period": "WEEK"
+        },
+        {
+          "validFrom": "2026-03-05",
+          "validTo": null,
+          "value": 140,
+          "period": "WEEK"
+        }
+      ],
+      "window": {
+        "from": "2026-03-02",
+        "to": "2026-03-08"
+      },
+      "expectedWindowTarget": 110.0
+    },
+    {
+      "name": "later-starter",
+      "history": [
+        {
+          "validFrom": "2026-03-16",
+          "validTo": null,
+          "value": 70,
+          "period": "WEEK"
+        }
+      ],
+      "window": {
+        "from": "2026-03-02",
+        "to": "2026-03-22"
+      },
+      "expectedWindowTarget": 70.0
+    },
+    {
+      "name": "target-ended-mid-window",
+      "history": [
+        {
+          "validFrom": "2026-02-23",
+          "validTo": "2026-03-04",
+          "value": 70,
+          "period": "WEEK"
+        }
+      ],
+      "window": {
+        "from": "2026-03-02",
+        "to": "2026-03-08"
+      },
+      "expectedWindowTarget": 30.0
+    }
+  ]
+}
