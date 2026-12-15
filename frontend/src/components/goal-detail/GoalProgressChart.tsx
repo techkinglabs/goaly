@@ -161,7 +161,7 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
         <ChartCard title="Progress Trend" fullscreenHeight="80vh" hideTitle>
           <div className="relative h-full w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartDataWithIdeal} margin={{ top: 28, right: 40, left: 20, bottom: 5 }}>
+              <LineChart data={chartDataWithIdeal} margin={{ top: 28, right: 0, left: 20, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" className={gridClassName} />
                 <XAxis
                   type="number"

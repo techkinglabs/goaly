@@ -212,7 +212,7 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
                 <ChartCard title="Progress Over Time" fullscreenHeight="80vh">
                     <div className="h-full w-full">
                         <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={chartData} margin={{ top: 20, right: showRawValues ? 55 : 20, left: 10, bottom: 35 }}>
+                            <LineChart data={chartData} margin={{ top: 20, right: 0, left: 10, bottom: 35 }}>
                                 <CartesianGrid strokeDasharray="3 3" className={gridClassName} opacity={0.3} />
                                 <XAxis
                                     type="number"
