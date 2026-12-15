@@ -35,7 +35,6 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
   isDarkMode,
 }) => {
   const [showIdealPath, setShowIdealPath] = useState(true);
-  const [showTargetLine, setShowTargetLine] = useState(true);
 
   const { data: chartData, isLoading, error, refetch } = useChartData(range, goal.id);
 
@@ -132,11 +131,6 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
               onChange={() => setShowIdealPath((prev) => !prev)}
               label="Ideal Path"
             />
-            <Switch
-              checked={showTargetLine}
-              onChange={() => setShowTargetLine((prev) => !prev)}
-              label="Target"
-            />
           </div>
           <RangeDropdown<ChartRange>
             options={rangeOptions}
@@ -180,34 +174,16 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
                   tickFormatter={(value) => `${formatNumber(value)} ${goal.unit}`}
                 />
 
-                {showTargetLine ? (
-                  <ReferenceLine
-                    yAxisId="percent"
-                    y={100}
-                    stroke={isDarkMode ? '#9ca3af' : '#94a3b8'}
-                    strokeDasharray="4 4"
-                    label={{
-                      value: 'Target (100%)',
-                      position: 'insideTopRight',
-                      fill: isDarkMode ? '#9ca3af' : '#64748b',
-                      fontSize: 11,
-                    }}
-                  />
-                ) : null}
-                {showTargetLine && windowTarget > 0 ? (
-                  <ReferenceLine
-                    yAxisId="raw"
-                    y={windowTarget}
-                    stroke={isDarkMode ? '#9ca3af' : '#94a3b8'}
-                    strokeDasharray="4 4"
-                    label={{
-                      value: `Target (${formatNumber(roundTick(windowTarget))} ${goal.unit})`,
-                      position: 'insideTopRight',
-                      fill: isDarkMode ? '#9ca3af' : '#64748b',
-                      fontSize: 11,
-                    }}
-                  />
-                ) : null}
+                {/* Target line: solid, subtle green, always shown. The
+                    percent and raw axes share the same height at 100%,
+                    so one line is enough. */}
+                <ReferenceLine
+                  yAxisId="percent"
+                  y={100}
+                  stroke={isDarkMode ? '#34d399' : '#059669'}
+                  strokeWidth={1}
+                  strokeOpacity={0.55}
+                />
                 {showIdealPath ? (
                   <Line
                     yAxisId="percent"

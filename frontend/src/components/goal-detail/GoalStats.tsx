@@ -5,6 +5,8 @@ import {
   derivePeriodTargets,
   dailyProgressPercent,
   weeklyChange,
+  weeklyComparisonRange,
+  weeklyRangeLabel,
   weeklyTargetEquivalent,
   progressBarClass,
 } from '../../utils/goalMath';
@@ -26,6 +28,11 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, weeklySummary }) => {
     [thisWeekActual, lastWeekActual]
   );
   const derived = useMemo(() => derivePeriodTargets(goal), [goal]);
+  // Same ranges the weekly-summary query sums, shown as dates so it is
+  // clear which days each total covers (on Monday: a single day each).
+  const range = weeklyComparisonRange();
+  const thisWeekLabel = weeklyRangeLabel(range.thisWeekFrom, range.thisWeekTo);
+  const lastWeekLabel = weeklyRangeLabel(range.lastWeekFrom, range.lastWeekTo);
 
   const goalTarget = weeklyTargetEquivalent(goal);
   const percentage = dailyProgressPercent(thisWeekActual, goalTarget);
@@ -43,7 +50,7 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, weeklySummary }) => {
 
       <div className="stat-tile mb-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-sm text-[var(--text-muted)]">This week</p>
+          <p className="text-sm text-[var(--text-muted)]">This week ({thisWeekLabel})</p>
           <p className="text-xl font-semibold text-[var(--text-primary)]">
             {formatNumber(thisWeekActual)} / {formatNumber(goalTarget)} {goal.unit}
             <span
@@ -67,7 +74,7 @@ const GoalStats: React.FC<GoalStatsProps> = ({ goal, weeklySummary }) => {
           />
         </div>
         <p className="mt-2 text-sm text-[var(--text-muted)]">
-          Last week (same point) {formatNumber(lastWeekActual)} {goal.unit}
+          Last week ({lastWeekLabel}) {formatNumber(lastWeekActual)} {goal.unit}
           {change.kind === 'percent' ? (
             <>
               {' · '}

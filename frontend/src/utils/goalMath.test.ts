@@ -10,6 +10,7 @@ import {
   quickAddDailyAmount,
   weeklyChange,
   weeklyComparisonRange,
+  weeklyRangeLabel,
   weeklyTargetEquivalent,
   windowScaledTarget,
 } from './goalMath';
@@ -925,6 +926,20 @@ describe('weeklyComparisonRange / weeklyChange', () => {
     });
     // Sunday: full week vs full week.
     expect(weeklyComparisonRange(new Date(2026, 7, 30)).lastWeekTo).toBe('2026-08-23');
+  });
+
+  it('range label names the actual days summed', () => {
+    // Monday: a single day, not a week.
+    expect(weeklyRangeLabel('2026-12-07', '2026-12-07')).toBe('Mon 7 Dec');
+    expect(weeklyRangeLabel('2026-12-14', '2026-12-14')).toBe('Mon 14 Dec');
+    // Mid-week, same month.
+    expect(weeklyRangeLabel('2026-12-07', '2026-12-09')).toBe('Mon–Wed 7–9 Dec');
+    // Across a month boundary.
+    expect(weeklyRangeLabel('2026-11-30', '2026-12-02')).toBe('Mon–Wed 30 Nov–2 Dec');
+    // Across a year boundary.
+    expect(weeklyRangeLabel('2025-12-29', '2026-01-01')).toBe(
+      'Mon–Thu 29 Dec 2025–1 Jan 2026'
+    );
   });
 
   it('zero base is absolute, both zero is no change', () => {

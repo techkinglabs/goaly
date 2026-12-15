@@ -326,6 +326,42 @@ export function weeklyComparisonRange(date: Date = today()): WeeklyComparisonRan
   };
 }
 
+const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_SHORT = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/**
+ * Short human label for a weekly-comparison range, e.g. `Mon 7 Dec` on a
+ * Monday (a single day, not a week) or `Mon–Wed 7–9 Dec` mid-week. The
+ * bare words "same point" hid which days were summed, so the stats tile
+ * shows the actual dates instead.
+ */
+export function weeklyRangeLabel(from: ISODateString, to: ISODateString): string {
+  const start = parseLocalDate(from);
+  const end = parseLocalDate(to);
+  const startDay = `${WEEKDAY_SHORT[start.getDay()]} ${start.getDate()}`;
+  if (from === to) {
+    return `${startDay} ${MONTH_SHORT[start.getMonth()]}`;
+  }
+  const weekdays = `${WEEKDAY_SHORT[start.getDay()]}–${WEEKDAY_SHORT[end.getDay()]}`;
+  if (start.getFullYear() !== end.getFullYear()) {
+    return (
+      `${weekdays} ${start.getDate()} ${MONTH_SHORT[start.getMonth()]} ` +
+      `${start.getFullYear()}–${end.getDate()} ${MONTH_SHORT[end.getMonth()]} ` +
+      `${end.getFullYear()}`
+    );
+  }
+  if (start.getMonth() !== end.getMonth()) {
+    return (
+      `${weekdays} ${start.getDate()} ${MONTH_SHORT[start.getMonth()]}–` +
+      `${end.getDate()} ${MONTH_SHORT[end.getMonth()]}`
+    );
+  }
+  return `${weekdays} ${start.getDate()}–${end.getDate()} ${MONTH_SHORT[end.getMonth()]}`;
+}
+
 export type WeeklyChange =
   | { kind: 'percent'; changePct: number }
   | { kind: 'absolute'; change: number }
