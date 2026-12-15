@@ -737,9 +737,11 @@ describe('quickAddDailyAmount', () => {
   const goalWith = (targetValue: number, period: TargetHistoryEntry['period']) =>
     makeGoal({ targetHistory: [makeHistory('2026-01-01', targetValue, period)] });
 
-  it('inserts one active day even on a non-active weekday', () => {
-    expect(quickAddDailyAmount(goalWith(500, 'WORKWEEK'), sat)).toBe(100);
-    expect(quickAddDailyAmount(goalWith(200, 'WEEKEND'), mon)).toBe(100);
+  it('is 0 on zero-denominator days (WORKWEEK weekend, WEEKEND weekday)', () => {
+    expect(quickAddDailyAmount(goalWith(500, 'WORKWEEK'), sat)).toBe(0);
+    expect(quickAddDailyAmount(goalWith(200, 'WEEKEND'), mon)).toBe(0);
+    expect(quickAddDailyAmount(goalWith(500, 'WORKWEEK'), mon)).toBe(100);
+    expect(quickAddDailyAmount(goalWith(200, 'WEEKEND'), sat)).toBe(100);
   });
 
   it('uses actual month/year lengths', () => {

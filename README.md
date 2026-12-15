@@ -69,6 +69,8 @@ shown per week, month and year.
   keeps existing generated entries, and they keep syncing when their
   source entry is edited — disabling must not erase history. Deleting
   the mapping removes its generated entries; source entries remain.
+  A mapping can carry a free-text `description`, e.g. how its
+  coefficient was derived; null on update keeps it, blank clears it.
   Backfilling existing entries issues a few queries per entry, a
   conscious trade-off at single-user scale; batch-loading coefficients
   and projections would be the scaling path.

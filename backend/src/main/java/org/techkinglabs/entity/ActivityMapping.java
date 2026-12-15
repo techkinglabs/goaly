@@ -35,4 +35,8 @@ public class ActivityMapping {
 
     @Column(name = "enabled", nullable = false)
     private boolean enabled = true;
+
+    /** Free-text note, e.g. how the coefficient was derived. */
+    @Column(name = "description", length = 1000)
+    private String description;
 }

@@ -10,5 +10,6 @@ public record ActivityMappingResponse(
     BigDecimal coefficient,
     LocalDate validFrom,
     boolean enabled,
-    long generatedCount
+    long generatedCount,
+    String description
 ) {}

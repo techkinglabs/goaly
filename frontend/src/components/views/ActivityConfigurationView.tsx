@@ -25,6 +25,7 @@ interface MappingForm {
   validFrom: string;
   enabled: boolean;
   applyToExisting: boolean;
+  description: string;
 }
 
 const emptyForm = (goals: Goal[]): MappingForm => ({
@@ -34,6 +35,7 @@ const emptyForm = (goals: Goal[]): MappingForm => ({
   validFrom: todayISO(),
   enabled: true,
   applyToExisting: true,
+  description: '',
 });
 
 function countsMessage(mapping: ActivityMapping): string | null {
@@ -101,6 +103,7 @@ const ActivityConfigurationView: React.FC<ActivityConfigurationViewProps> = ({ g
       validFrom: mapping.validFrom,
       enabled: mapping.enabled,
       applyToExisting: true,
+      description: mapping.description ?? '',
     });
     setFormError(null);
     setLastResult(null);
@@ -137,6 +140,7 @@ const ActivityConfigurationView: React.FC<ActivityConfigurationViewProps> = ({ g
         validFrom: form.validFrom,
         enabled: form.enabled,
         applyToExisting: form.applyToExisting,
+        description: form.description.trim() || null,
       };
 
       const saved = await runAction(
@@ -172,6 +176,7 @@ const ActivityConfigurationView: React.FC<ActivityConfigurationViewProps> = ({ g
               enabled: enabling,
               // Enabling backfills existing entries; disabling just stops.
               applyToExisting: enabling,
+              description: mapping.description ?? null,
             },
           }),
         { errorMessage: 'Failed to update mapping' }
@@ -211,6 +216,12 @@ const ActivityConfigurationView: React.FC<ActivityConfigurationViewProps> = ({ g
         the entry value, in the source goal's unit, is multiplied by the
         coefficient. For example, 1 kcal of ice skating = 20 steps in Physical
         Activity.
+      </p>
+      <p className="mb-6 text-sm text-[var(--text-muted)]">
+        Disabling a mapping stops new entries from counting, but existing
+        generated entries stay and keep syncing with their source entries.
+        Enabling a mapping backfills existing source entries that do not
+        count yet (entries that opted out stay out).
       </p>
 
       <form onSubmit={handleSubmit} className="card mb-6 p-4" noValidate>
@@ -289,6 +300,21 @@ const ActivityConfigurationView: React.FC<ActivityConfigurationViewProps> = ({ g
               value={form.validFrom}
               onChange={(value) => setField('validFrom', value)}
               className="mb-0"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="form-label" htmlFor="mapping-description">
+              Description
+            </label>
+            <textarea
+              id="mapping-description"
+              value={form.description}
+              onChange={(event) => setField('description', event.target.value)}
+              className="form-input"
+              rows={2}
+              maxLength={1000}
+              placeholder="How did you derive the coefficient? e.g. walking ~65 kcal/km and 1 km ~1 300 steps, so ~20 steps/kcal"
             />
           </div>
 
@@ -387,6 +413,11 @@ const ActivityConfigurationView: React.FC<ActivityConfigurationViewProps> = ({ g
                       {goalName(mapping.sourceGoalId)} → {goalName(mapping.targetGoalId)}
                       {counts ? (
                         <div className="text-xs text-[var(--text-muted)]">{counts}</div>
+                      ) : null}
+                      {mapping.description ? (
+                        <div className="mt-1 max-w-md whitespace-pre-wrap text-xs text-[var(--text-muted)]">
+                          {mapping.description}
+                        </div>
                       ) : null}
                     </td>
                     <td className="whitespace-nowrap">

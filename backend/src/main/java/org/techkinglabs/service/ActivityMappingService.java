@@ -75,6 +75,7 @@ public class ActivityMappingService {
         mapping.setSourceGoalId(request.sourceGoalId());
         mapping.setTargetGoalId(request.targetGoalId());
         mapping.setEnabled(request.enabled() == null || request.enabled());
+        mapping.setDescription(normalizeDescription(request.description()));
         mapping = mappingRepository.save(mapping);
 
         upsertCoefficient(mapping.getId(), request.coefficient(), request.validFrom());
@@ -96,6 +97,11 @@ public class ActivityMappingService {
         mapping.setTargetGoalId(request.targetGoalId());
         if (request.enabled() != null) {
             mapping.setEnabled(request.enabled());
+        }
+        // Null description = unchanged (e.g. enable/disable toggle);
+        // an explicit blank string clears the note.
+        if (request.description() != null) {
+            mapping.setDescription(normalizeDescription(request.description()));
         }
         mapping = mappingRepository.save(mapping);
 
@@ -369,6 +375,13 @@ public class ActivityMappingService {
         return note.length() <= 1000 ? note : note.substring(0, 1000);
     }
 
+    private String normalizeDescription(String description) {
+        if (description == null || description.isBlank()) {
+            return null;
+        }
+        return description.trim();
+    }
+
     private String format(BigDecimal value) {
         return value.stripTrailingZeros().toPlainString();
     }
@@ -384,7 +397,8 @@ public class ActivityMappingService {
                 latest == null ? null : latest.getCoefficient(),
                 latest == null ? null : latest.getValidFrom(),
                 mapping.isEnabled(),
-                dailyEntryRepository.countByActivityMappingId(mapping.getId())
+                dailyEntryRepository.countByActivityMappingId(mapping.getId()),
+                mapping.getDescription()
         );
     }
 }

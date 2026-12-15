@@ -141,6 +141,7 @@ const DailyEntryForm: React.FC<DailyEntryFormProps> = ({
           value={values.goalId}
           onChange={(event) => setField('goalId', event.target.value)}
           className="form-input"
+          disabled={mode === 'edit'}
           aria-invalid={Boolean(errors.goalId)}
           aria-describedby={errors.goalId ? 'entry-goal-error' : undefined}
         >
@@ -152,6 +153,11 @@ const DailyEntryForm: React.FC<DailyEntryFormProps> = ({
           ))}
         </select>
         <FieldError id="entry-goal-error" message={errors.goalId} />
+        {mode === 'edit' ? (
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            The goal of an existing entry cannot be changed.
+          </p>
+        ) : null}
         {goals.length === 0 ? (
           <p className="mt-1 text-sm text-[var(--text-muted)]">
             Create a goal before adding entries.

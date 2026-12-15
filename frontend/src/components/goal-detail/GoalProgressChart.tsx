@@ -174,15 +174,14 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
                   tickFormatter={(value) => `${formatNumber(value)} ${goal.unit}`}
                 />
 
-                {/* Target line: solid, subtle green, always shown. The
-                    percent and raw axes share the same height at 100%,
-                    so one line is enough. */}
+                {/* Target line: dashed gray, always shown, same style
+                    as the all-goals chart. The percent and raw axes
+                    share the same height at 100%, so one line is enough. */}
                 <ReferenceLine
                   yAxisId="percent"
                   y={100}
-                  stroke={isDarkMode ? '#34d399' : '#059669'}
-                  strokeWidth={1}
-                  strokeOpacity={0.55}
+                  stroke={isDarkMode ? '#9ca3af' : '#94a3b8'}
+                  strokeDasharray="4 4"
                 />
                 {showIdealPath ? (
                   <Line

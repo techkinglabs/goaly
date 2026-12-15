@@ -32,6 +32,8 @@ interface GoalEntriesTableProps {
   onUpdate?: (entry: DailyEntry, values: InlineEntryValues) => void | Promise<unknown>;
   onDelete?: (id: number) => void | Promise<unknown>;
   onQuickAdd?: () => void | Promise<unknown>;
+  /** Today's quick-add amount; 0 disables the button (pause/off day). */
+  quickAddAmount?: number;
   isMutating?: boolean;
   deletingEntryId?: number | null;
   loadError?: unknown;
@@ -85,6 +87,7 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
   onUpdate,
   onDelete,
   onQuickAdd,
+  quickAddAmount = 0,
   isMutating = false,
   deletingEntryId = null,
   loadError = null,
@@ -205,7 +208,7 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
   const editError = editErrors.entryDate ?? editErrors.actualValue;
 
   return (
-    <div className="pane-detail min-h-[70vh]">
+    <div className="pane-detail">
        <div className="mb-4 flex items-center justify-between">
          <h3 className="text-lg font-medium text-[var(--text-primary)]">Recent Entries</h3>
          <div className="flex items-center gap-2">
@@ -214,11 +217,22 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
                type="button"
                onClick={() => void onQuickAdd()}
                className="btn btn-ghost rounded-full"
-               title="Quick add one day's target"
-               aria-label="Quick add one day's target"
-               disabled={isMutating}
+               title={
+                 quickAddAmount > 0
+                   ? `Quick add ${formatNumber(quickAddAmount)} ${goal.unit} (one day's target)`
+                   : 'Quick add unavailable today: no target for today (paused or off day)'
+               }
+               aria-label={
+                 quickAddAmount > 0
+                   ? `Quick add ${formatNumber(quickAddAmount)} ${goal.unit}`
+                   : 'Quick add unavailable today'
+               }
+               disabled={isMutating || quickAddAmount <= 0}
              >
                <FlashIcon />
+               {quickAddAmount > 0 ? (
+                 <span>+{formatNumber(quickAddAmount)}</span>
+               ) : null}
              </button>
            ) : null}
            <button
@@ -450,11 +464,21 @@ const GoalEntriesTable: React.FC<GoalEntriesTableProps> = ({
                   </td>
                   <td className="p-2 align-top text-sm text-[var(--text-secondary)]">
                     {entry.generated ? (
-                      <span className="badge badge-info mr-2">Calculated</span>
+                      <span
+                        className="badge badge-info mr-2"
+                        title="Generated from a source entry. Edit the source entry to change or delete this."
+                      >
+                        Calculated
+                      </span>
                     ) : null}
                     {entry.note || (
                       <span className="text-[var(--text-muted)]">—</span>
                     )}
+                    {entry.generated ? (
+                      <div className="mt-1 text-xs text-[var(--text-muted)]">
+                        Edit the source entry to change this.
+                      </div>
+                    ) : null}
                   </td>
                   <td className="p-2 align-top text-sm">
                     <div className="flex items-center gap-1">

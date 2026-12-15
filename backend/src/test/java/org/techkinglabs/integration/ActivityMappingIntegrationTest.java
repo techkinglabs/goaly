@@ -48,9 +48,10 @@ class ActivityMappingIntegrationTest {
 
         HttpResponse<String> mapping = send("POST", "/api/activity-mappings", """
                 {"sourceGoalId": %d, "targetGoalId": %d,
-                 "coefficient": 20, "validFrom": "%s", "enabled": true}
+                 "coefficient": 20, "validFrom": "%s", "enabled": true, "description": "walking ~65 kcal/km, so ~20 steps/kcal"}
                 """.formatted(skatingId, physicalId, today));
         assertThat(mapping.statusCode()).isEqualTo(201);
+        assertThat(mapping.body()).contains("20 steps/kcal");
         long mappingId = extractId(mapping.body());
 
         // Chaining is rejected: Physical Activity cannot become a source.

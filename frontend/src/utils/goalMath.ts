@@ -212,33 +212,14 @@ export function dailyTargetEquivalent(goal: Goal, date: Date): number {
 }
 
 /**
- * Amount one quick-add inserts: one *active* day's worth of the target
- * covering `date` (WORKWEEK /5 and WEEKEND /2 regardless of the weekday,
- * so quick-adding on a Saturday never inserts 0 for a workweek goal;
- * MONTH/YEAR use the actual calendar length containing `date`).
- * Zero when no target covers `date` (pause) — callers should treat that
- * as "nothing to quick-add" rather than inserting a 0 entry.
+ * Amount one quick-add inserts: today's daily target equivalent.
+ * Zero on days with a zero denominator — pause, WORKWEEK weekend,
+ * WEEKEND weekday — so quick-add never inserts an entry into a day
+ * the percent denominator does not know. Callers disable the button
+ * then instead of inserting 0.
  */
 export function quickAddDailyAmount(goal: Goal, date: Date = today()): number {
-  const entry = effectiveHistoryEntry(goal, date);
-  if (!entry) return 0;
-  const amount = Number.isFinite(entry.targetValue) ? entry.targetValue : 0;
-  const day = dateOnly(date);
-  switch ((entry.period ?? 'WEEK').toUpperCase()) {
-    case 'DAY':
-      return amount;
-    case 'WORKWEEK':
-      return amount / 5;
-    case 'WEEKEND':
-      return amount / 2;
-    case 'MONTH':
-      return amount / daysInMonth(day);
-    case 'YEAR':
-      return amount / daysInCalendarYear(day);
-    case 'WEEK':
-    default:
-      return amount / 7;
-  }
+  return dailyTargetEquivalent(goal, date);
 }
 
 /** Sum of daily equivalents over the inclusive date range [from, to]. */

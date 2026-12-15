@@ -83,6 +83,8 @@ export interface ActivityMapping {
   validFrom: ISODateString;
   enabled: boolean;
   generatedCount?: number;
+  /** Free-text note, e.g. how the coefficient was derived. */
+  description?: string | null;
 }
 
 export interface ActivityMappingPayload {
@@ -92,6 +94,7 @@ export interface ActivityMappingPayload {
   validFrom: ISODateString;
   enabled: boolean;
   applyToExisting: boolean;
+  description?: string | null;
 }
 
 export interface ChartDataPoint {

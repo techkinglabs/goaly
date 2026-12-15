@@ -290,7 +290,7 @@ class ActivityMappingServiceTest {
 
     private ActivityMappingRequest request(Long source, Long target) {
         return new ActivityMappingRequest(source, target,
-                new BigDecimal("20"), DATE, true, true);
+                new BigDecimal("20"), DATE, true, true, "20 steps per kcal");
     }
 
     @Test
@@ -353,6 +353,7 @@ class ActivityMappingServiceTest {
 
         assertEquals(2L, response.generatedCount());
         assertEquals(new BigDecimal("20"), response.coefficient());
+        assertEquals("20 steps per kcal", response.description());
         verify(dailyEntryRepository, times(2)).save(any(DailyEntry.class));
     }
 
@@ -382,7 +383,7 @@ class ActivityMappingServiceTest {
                 .thenReturn(Optional.of(coefficient("25", newValidFrom)));
 
         ActivityMappingResponse response = service.updateMapping(10L, new ActivityMappingRequest(
-                1L, 2L, new BigDecimal("25"), newValidFrom, true, false));
+                1L, 2L, new BigDecimal("25"), newValidFrom, true, false, null));
 
         // New history row saved, generated entry recalculated 300 * 25.
         ArgumentCaptor<ActivityCoefficient> captor = ArgumentCaptor.forClass(ActivityCoefficient.class);
@@ -409,7 +410,7 @@ class ActivityMappingServiceTest {
                 .thenReturn(Optional.of(existing));
 
         service.updateMapping(10L, new ActivityMappingRequest(
-                1L, 2L, new BigDecimal("22"), DATE, true, false));
+                1L, 2L, new BigDecimal("22"), DATE, true, false, null));
 
         assertEquals(new BigDecimal("22"), existing.getCoefficient());
         verify(coefficientRepository).save(existing);
@@ -437,7 +438,7 @@ class ActivityMappingServiceTest {
                 .thenReturn(Optional.of(coefficient("20", DATE)));
 
         ActivityMappingResponse response = service.updateMapping(10L, new ActivityMappingRequest(
-                1L, 2L, new BigDecimal("20"), DATE, true, false));
+                1L, 2L, new BigDecimal("20"), DATE, true, false, null));
 
         verify(dailyEntryRepository).delete(generated);
     }
@@ -466,7 +467,7 @@ class ActivityMappingServiceTest {
                 .thenReturn(Optional.of(coefficient("20", DATE)));
 
         ActivityMappingResponse response = service.updateMapping(10L, new ActivityMappingRequest(
-                1L, 2L, new BigDecimal("20"), DATE, true, true));
+                1L, 2L, new BigDecimal("20"), DATE, true, true, "20 steps per kcal"));
 
         assertTrue(response.enabled());
         assertEquals(1L, response.generatedCount());

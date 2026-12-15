@@ -120,7 +120,7 @@ const GoalTargetHistory: React.FC<GoalTargetHistoryProps> = ({
     async (historyId: number) => {
       const confirmed = await confirm({
         title: 'Delete target change',
-        message: 'Are you sure you want to delete this target change?',
+        message: 'Delete this target change? The period it covered becomes a pause (no target), and existing entries keep their target snapshots.',
         confirmLabel: 'Delete',
         destructive: true,
       });

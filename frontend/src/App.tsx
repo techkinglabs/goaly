@@ -88,7 +88,7 @@ const App: React.FC = () => {
       const confirmed = await confirm({
         title: 'Delete goal',
         message:
-          'Are you sure you want to delete this goal? Its entries will no longer be shown.',
+          'Delete this goal permanently? Its entries, target history, tag assignments and activity mappings will be deleted too. This cannot be undone.',
         confirmLabel: 'Delete',
         destructive: true,
       });

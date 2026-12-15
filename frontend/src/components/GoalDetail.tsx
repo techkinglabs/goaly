@@ -99,9 +99,10 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
      [runAction, onUpdateEntry]
    );
 
-  // One active day's worth of today's target (date-only lookup, so the
-  // validTo day itself still counts). Zero while paused — then there is
-  // nothing to quick-add and the button is hidden instead of inserting 0.
+  // Today's daily target equivalent (date-only lookup, so the validTo
+  // day itself still counts). Zero while paused or on an off day
+  // (WORKWEEK weekend, WEEKEND weekday) — the button is then disabled
+  // with an explanation instead of inserting into a zero-denominator day.
   const quickAddAmount = quickAddDailyAmount(goal, today());
   const handleQuickAdd = useCallback(() => {
     const dailyTarget = quickAddDailyAmount(goal, today());
@@ -162,14 +163,6 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
         />
       </Suspense>
 
-      <GoalTargetHistory
-        goal={goal}
-        onAdd={handleAddTarget}
-        onUpdate={handleUpdateTarget}
-        onDelete={handleDeleteTarget}
-        isMutating={isAdding || isUpdating || isDeleting}
-      />
-
       <GoalEntriesTable
          goal={goal}
          entries={entriesQuery.data?.content ?? []}
@@ -183,10 +176,20 @@ const GoalDetail: React.FC<GoalDetailProps> = ({
          onCreate={handleCreateEntry}
          onUpdate={handleUpdateEntry}
          onDelete={onDeleteEntry}
-         onQuickAdd={quickAddAmount > 0 ? handleQuickAdd : undefined}
+         onQuickAdd={handleQuickAdd}
+         quickAddAmount={quickAddAmount}
          isMutating={isMutatingEntry}
          deletingEntryId={deletingEntryId}
        />
+
+      <GoalTargetHistory
+        goal={goal}
+        onAdd={handleAddTarget}
+        onUpdate={handleUpdateTarget}
+        onDelete={handleDeleteTarget}
+        isMutating={isAdding || isUpdating || isDeleting}
+      />
+
     </div>
   );
 };

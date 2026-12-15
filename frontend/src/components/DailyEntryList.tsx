@@ -36,7 +36,7 @@ const EntryRow = React.memo<EntryRowProps>(
         <td>
           <span className="whitespace-nowrap">{goalName}</span>
           {entry.generated ? (
-            <span className="badge badge-info ml-2">Calculated</span>
+            <span className="badge badge-info ml-2" title="Generated from a source entry. Edit the source entry to change or delete this.">Calculated</span>
           ) : null}
           {entry.note ? (
             <div className="text-xs text-[var(--text-muted)]">{entry.note}</div>

@@ -31,7 +31,6 @@ const colorForIndex = (index: number): string => SERIES_COLORS[index % SERIES_CO
 
 const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: rangeKey }) => {
     const [showIdealPath, setShowIdealPath] = useState(true);
-    const [showTargetLine, setShowTargetLine] = useState(true);
     // Opt-in overlays, off by default: the plain view is one cumulative
     // percent line per goal. Persisted like the goal sort mode.
     const [storedShowDaily, setStoredShowDaily] = usePersistedState<boolean>('goaly.charts.showDailyProgress', false);
@@ -136,20 +135,6 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
         return combined > 0 ? Math.round(combined * 1.1) : 1;
     }, [data, visibleGoalIds, goals, rangeKey]);
 
-    const goalTargets = useMemo(
-        () =>
-            visibleGoalIds.map((id) => {
-                const goal = goals.find((g) => g.id === id);
-                return {
-                    id,
-                    target: goal
-                        ? windowTargetForGoal(data, id, windowScaledTarget(goal, rangeKey))
-                        : 0,
-                };
-            }),
-        [visibleGoalIds, goals, data, rangeKey],
-    );
-
     const tooltipStyles = useMemo(
         () => ({
             contentStyle: {
@@ -210,8 +195,6 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
                     <Switch checked={showRawValues} onChange={() => setStoredShowRaw(p => !(p === true))} label="Raw values" />
                     <div className="h-4 w-px bg-[var(--border)]" />
                     <Switch checked={showIdealPath} onChange={() => setShowIdealPath(p => !p)} label="Ideal Path" />
-                    <div className="h-4 w-px bg-[var(--border)]" />
-                    <Switch checked={showTargetLine} onChange={() => setShowTargetLine(p => !p)} label="Target" />
                 </div>
             </div>
 
@@ -232,26 +215,8 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
                                     <YAxis yAxisId="right" orientation="right" className={axisClassName} domain={[0, rawDomainMax]} tickFormatter={v => formatNumber(Number(v))} width={55} />
                                 )}
 
-                                {showTargetLine && (
-                                    <ReferenceLine yAxisId="left" y={100} stroke={isDarkMode ? '#9ca3af' : '#94a3b8'} strokeDasharray="4 4" />
-                                )}
-                                {showTargetLine && showRawValues && goalTargets.map(({ id, target }) =>
-                                    target > 0 ? (
-                                        <ReferenceLine
-                                            key={`target-raw-${id}`}
-                                            yAxisId="right"
-                                            y={target}
-                                            stroke={isDarkMode ? '#9ca3af' : '#94a3b8'}
-                                            strokeDasharray="4 4"
-                                            label={{
-                                                value: `Target (${Math.round(target)})`,
-                                                position: 'insideTopRight',
-                                                fill: isDarkMode ? '#9ca3af' : '#64748b',
-                                                fontSize: 11,
-                                            }}
-                                        />
-                                    ) : null,
-                                )}
+                                {/* Target line always shown, dashed gray, no label. */}
+                                <ReferenceLine yAxisId="left" y={100} stroke={isDarkMode ? '#9ca3af' : '#94a3b8'} strokeDasharray="4 4" />
 
                                 <Tooltip
                                     {...tooltipStyles}
