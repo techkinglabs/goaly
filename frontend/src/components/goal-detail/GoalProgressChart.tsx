@@ -161,7 +161,7 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
         <ChartCard title="Progress Trend" fullscreenHeight="80vh" hideTitle>
           <div className="relative h-full w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartDataWithIdeal} margin={{ top: 28, right: 0, left: 20, bottom: 5 }}>
+              <LineChart data={chartDataWithIdeal} margin={{ top: 0, right: 0, left: 0, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" className={gridClassName} />
                 <XAxis
                   type="number"
@@ -180,12 +180,15 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
                   domain={[0, percentDomainMax]}
                   ticks={percentTicks}
                   tickFormatter={(value) => `${value}%`}
+                  width={48}
+                  tickMargin={4}
                 />
                 <YAxis
                   yAxisId="raw"
                   orientation="right"
                   className={axisClassName}
-                  tickMargin={10}
+                  tickMargin={4}
+                  width={64}
                   domain={[0, rawDomainMax]}
                   ticks={rawTicks}
                   tickFormatter={(value) => `${formatNumber(value)} ${goal.unit}`}

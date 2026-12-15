@@ -212,7 +212,7 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
                 <ChartCard title="Progress Over Time" fullscreenHeight="80vh">
                     <div className="h-full w-full">
                         <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={chartData} margin={{ top: 20, right: 0, left: 10, bottom: 35 }}>
+                            <LineChart data={chartData} margin={{ top: 0, right: 0, left: 0, bottom: 28 }}>
                                 <CartesianGrid strokeDasharray="3 3" className={gridClassName} opacity={0.3} />
                                 <XAxis
                                     type="number"
@@ -225,9 +225,9 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
                                     interval="preserveStartEnd"
                                     allowDecimals={false}
                                 />
-                                <YAxis yAxisId="left" className={axisClassName} domain={[0, percentDomainMax]} ticks={percentTicks} tickFormatter={v => `${v}%`} width={50} />
+                                <YAxis yAxisId="left" className={axisClassName} domain={[0, percentDomainMax]} ticks={percentTicks} tickFormatter={v => `${v}%`} width={48} tickMargin={4} />
                                 {showRawValues && (
-                                    <YAxis yAxisId="right" orientation="right" className={axisClassName} domain={[0, rawDomainMax]} tickFormatter={v => formatNumber(Number(v))} width={55} />
+                                    <YAxis yAxisId="right" orientation="right" className={axisClassName} domain={[0, rawDomainMax]} tickFormatter={v => formatNumber(Number(v))} width={64} tickMargin={4} />
                                 )}
 
                                 {weekendBands.map((band) => (
