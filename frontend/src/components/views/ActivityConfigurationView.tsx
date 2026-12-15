@@ -140,7 +140,8 @@ const ActivityConfigurationView: React.FC<ActivityConfigurationViewProps> = ({ g
         validFrom: form.validFrom,
         enabled: form.enabled,
         applyToExisting: form.applyToExisting,
-        description: form.description.trim() || null,
+        // Empty string clears the description; null would mean unchanged.
+        description: form.description.trim(),
       };
 
       const saved = await runAction(
