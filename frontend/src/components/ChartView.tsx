@@ -1,9 +1,10 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Legend, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ChartDataPoint, ChartRange, Goal } from '../types';
 import { windowScaledTarget } from '../utils/goalMath';
 import { buildChartRows, buildChartSeries, windowTargetForGoal, type ChartSeries } from '../utils/chartSeries';
 import { formatNumber, formatPercent } from '../utils/format';
+import { weekendAreas, weekendFill } from '../utils/weekendShading';
 import { usePersistedState } from '../hooks/usePersistedState';
 import ChartCard from './ChartCard';
 import EmptyState from './ui/EmptyState';
@@ -84,9 +85,13 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
     );
 
     const chartData = useMemo(
-        () => buildChartRows(data, visibleGoalIds),
+        () => buildChartRows(data, visibleGoalIds).map((row, index) => ({ ...row, dayIndex: index })),
         [data, visibleGoalIds]
     );
+
+    const dayLabels = useMemo(() => data.map((point) => point.label), [data]);
+    // Weekend bands only for windows up to 30 days (helper enforces it).
+    const weekendBands = useMemo(() => weekendAreas(dayLabels), [dayLabels]);
 
     const series = useMemo(
         () => buildChartSeries(visibleGoalObjects, { showDailyProgress, showRawValues, showIdealPath }),
@@ -209,17 +214,41 @@ const ChartView: React.FC<ChartViewProps> = ({ goals, isDarkMode, data, range: r
                         <ResponsiveContainer width="100%" height="100%">
                             <LineChart data={chartData} margin={{ top: 20, right: showRawValues ? 55 : 20, left: 10, bottom: 35 }}>
                                 <CartesianGrid strokeDasharray="3 3" className={gridClassName} opacity={0.3} />
-                                <XAxis dataKey="entryDate" className={axisClassName} tick={{ fontSize: 11 }} interval="preserveStartEnd" />
+                                <XAxis
+                                    type="number"
+                                    dataKey="dayIndex"
+                                    className={axisClassName}
+                                    tick={{ fontSize: 11 }}
+                                    domain={[-0.5, Math.max(0.5, dayLabels.length - 0.5)]}
+                                    ticks={dayLabels.map((_, i) => i)}
+                                    tickFormatter={(i: number) => dayLabels[i] ?? ''}
+                                    interval="preserveStartEnd"
+                                    allowDecimals={false}
+                                />
                                 <YAxis yAxisId="left" className={axisClassName} domain={[0, percentDomainMax]} ticks={percentTicks} tickFormatter={v => `${v}%`} width={50} />
                                 {showRawValues && (
                                     <YAxis yAxisId="right" orientation="right" className={axisClassName} domain={[0, rawDomainMax]} tickFormatter={v => formatNumber(Number(v))} width={55} />
                                 )}
+
+                                {weekendBands.map((band) => (
+                                    <ReferenceArea
+                                        key={band.startLabel}
+                                        yAxisId="left"
+                                        x1={band.x1}
+                                        x2={band.x2}
+                                        {...weekendFill(isDarkMode)}
+                                        stroke="none"
+                                    />
+                                ))}
 
                                 {/* Target line always shown, dashed gray, no label. */}
                                 <ReferenceLine yAxisId="left" y={100} stroke={isDarkMode ? '#9ca3af' : '#94a3b8'} strokeDasharray="4 4" />
 
                                 <Tooltip
                                     {...tooltipStyles}
+                                    labelFormatter={(_value, payload) =>
+                                        (payload?.[0]?.payload as { entryDate?: string } | undefined)?.entryDate ?? ''
+                                    }
                                     formatter={(value, name, item) => {
                                         const key = String(item?.dataKey ?? '');
                                         const entry = series.find((candidate) => candidate.key === key);

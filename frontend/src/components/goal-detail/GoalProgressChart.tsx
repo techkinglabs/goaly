@@ -4,6 +4,7 @@ import {
   Legend,
   Line,
   LineChart,
+  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -15,6 +16,7 @@ import { CHART_RANGE_LABELS, CHART_RANGES } from '../../types';
 import { useChartData } from '../../hooks/useChartData';
 import { windowScaledTarget } from '../../utils/goalMath';
 import { windowTargetForGoal } from '../../utils/chartSeries';
+import { weekendAreas, weekendFill } from '../../utils/weekendShading';
 import { formatNumber, formatPercent } from '../../utils/format';
 import ChartCard from '../ChartCard';
 import EmptyState from '../ui/EmptyState';
@@ -40,13 +42,14 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
 
   const chartDataWithIdeal = useMemo(() => {
     if (chartData.length === 0) return [];
-    return chartData.map((point) => {
+    return chartData.map((point, index) => {
       // Per-goal ideal path from the backend; it is not index-linear
       // (workweek/weekend targets, pauses, target changes), and a
       // single-point window keeps its finite backend value.
       const ideal = point.idealPaths?.[goal.id];
       return {
         entryDate: point.label,
+        dayIndex: index,
         dailyProgress: point.goals[goal.id] ?? 0,
         cumulativeProgress: point.totals[goal.id] ?? 0,
         dailyProgressRaw: point.dailyRaw[goal.id] ?? 0,
@@ -55,6 +58,10 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
       };
     });
   }, [chartData, goal.id]);
+
+  const dayLabels = useMemo(() => chartDataWithIdeal.map((p) => p.entryDate), [chartDataWithIdeal]);
+  // Weekend bands only for windows up to 30 days (helper enforces it).
+  const weekendBands = useMemo(() => weekendAreas(dayLabels), [dayLabels]);
 
   const maxTotalRaw = useMemo(
     () => chartDataWithIdeal.reduce((max, p) => Math.max(max, p.cumulativeProgressRaw), 0),
@@ -156,7 +163,17 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartDataWithIdeal} margin={{ top: 28, right: 40, left: 20, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" className={gridClassName} />
-                <XAxis dataKey="entryDate" className={axisClassName} tick={{ fontSize: 12 }} />
+                <XAxis
+                  type="number"
+                  dataKey="dayIndex"
+                  className={axisClassName}
+                  tick={{ fontSize: 12 }}
+                  domain={[-0.5, Math.max(0.5, dayLabels.length - 0.5)]}
+                  ticks={dayLabels.map((_, i) => i)}
+                  tickFormatter={(i: number) => dayLabels[i] ?? ''}
+                  interval="preserveStartEnd"
+                  allowDecimals={false}
+                />
                 <YAxis
                   yAxisId="percent"
                   className={axisClassName}
@@ -173,6 +190,17 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
                   ticks={rawTicks}
                   tickFormatter={(value) => `${formatNumber(value)} ${goal.unit}`}
                 />
+
+                {weekendBands.map((band) => (
+                  <ReferenceArea
+                    key={band.startLabel}
+                    yAxisId="percent"
+                    x1={band.x1}
+                    x2={band.x2}
+                    {...weekendFill(isDarkMode)}
+                    stroke="none"
+                  />
+                ))}
 
                 {/* Target line: dashed gray, always shown, same style
                     as the all-goals chart. The percent and raw axes
@@ -199,6 +227,9 @@ const GoalProgressChart: React.FC<GoalProgressChartProps> = ({
                   />
                 ) : null}
                 <Tooltip
+                  labelFormatter={(_value, payload) =>
+                    (payload?.[0]?.payload as { entryDate?: string } | undefined)?.entryDate ?? ''
+                  }
                   contentStyle={{
                     backgroundColor: isDarkMode ? '#1f2937' : '#f7faff',
                     borderColor: isDarkMode ? '#374151' : '#b8cdf0',
