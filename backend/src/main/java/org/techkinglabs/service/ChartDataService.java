@@ -81,13 +81,11 @@ public class ChartDataService {
         }
 
         // One query for the whole goal x day grid, grouped back per goal.
-        Map<Long, Goal> goalsById = goals.stream()
-                .collect(Collectors.toMap(Goal::getId, g -> g));
-        Map<Goal, List<DailyEntryChartView>> viewsByGoal = new HashMap<>();
+        Map<Long, List<DailyEntryChartView>> viewsByGoal = new HashMap<>();
+        Set<Long> knownGoalIds = new HashSet<>(goalIds);
         for (var row : dailyEntryRepository.findChartDataForAllGoals(from, to)) {
-            Goal goal = goalsById.get(row.goalId());
-            if (goal != null) {
-                viewsByGoal.computeIfAbsent(goal, g -> new ArrayList<>())
+            if (knownGoalIds.contains(row.goalId())) {
+                viewsByGoal.computeIfAbsent(row.goalId(), _ -> new ArrayList<>())
                         .add(new DailyEntryChartView(row.entryDate(), row.actualValue()));
             }
         }
@@ -124,7 +122,7 @@ public class ChartDataService {
 
         List<TargetHistory> histories = targetHistoryRepository.findByGoalIdOrderByValidFromAsc(goalId);
         Map<Long, List<TargetHistory>> historiesByGoal = Map.of(goalId, histories);
-        Map<Goal, List<DailyEntryChartView>> viewsByGoal = Map.of(goal, views);
+        Map<Long, List<DailyEntryChartView>> viewsByGoal = Map.of(goalId, views);
 
         Map<LocalDate, Map<Long, BigDecimal>> dailyValuesByDate = mergeViewsByDate(viewsByGoal);
 
@@ -133,10 +131,10 @@ public class ChartDataService {
         return buildMergedSeries(dailyValuesByDate, historiesByGoal, List.of(goal), from, to, Map.of());
     }
 
-    private Map<LocalDate, Map<Long, BigDecimal>> mergeViewsByDate(Map<Goal, List<DailyEntryChartView>> viewsByGoal) {
+    private Map<LocalDate, Map<Long, BigDecimal>> mergeViewsByDate(Map<Long, List<DailyEntryChartView>> viewsByGoal) {
         Map<LocalDate, Map<Long, BigDecimal>> result = new TreeMap<>();
-        for (Map.Entry<Goal, List<DailyEntryChartView>> entry : viewsByGoal.entrySet()) {
-            Long goalId = entry.getKey().getId();
+        for (Map.Entry<Long, List<DailyEntryChartView>> entry : viewsByGoal.entrySet()) {
+            Long goalId = entry.getKey();
             for (DailyEntryChartView v : entry.getValue()) {
                 result.computeIfAbsent(v.entryDate(), _ -> new HashMap<>())
                         .merge(goalId,
@@ -272,11 +270,6 @@ public class ChartDataService {
     }
 
     /**
-     * Daily equivalent of the target effective on {@code date}; 0 when no
-     * target covers the date (pause / before start / after end) and 0 on
-     * the off-days of WORKWEEK (Sat-Sun) and WEEKEND (Mon-Fri) targets.
-     */
-    /**
      * Cumulative denominator through each date of the inclusive window
      * [from, to]: the running sum of daily equivalents. The final value
      * is the window target behind the percent lines. Package-private and
@@ -301,6 +294,11 @@ public class ChartDataService {
         return byDate.isEmpty() ? 0.0 : byDate.lastEntry().getValue();
     }
 
+    /**
+     * Daily equivalent of the target effective on {@code date}; 0 when no
+     * target covers the date (pause / before start / after end) and 0 on
+     * the off-days of WORKWEEK (Sat-Sun) and WEEKEND (Mon-Fri) targets.
+     */
     private static double dailyEquivalent(List<TargetHistory> histories, LocalDate date) {
         return TargetHistory.effectiveOn(histories, date)
                 .map(h -> dailyEquivalent(h, date))

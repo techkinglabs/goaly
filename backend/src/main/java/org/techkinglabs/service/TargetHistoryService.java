@@ -9,6 +9,7 @@ import org.techkinglabs.model.Period;
 import org.techkinglabs.repository.DailyEntryRepository;
 import org.techkinglabs.repository.GoalRepository;
 import org.techkinglabs.repository.TargetHistoryRepository;
+import org.techkinglabs.validation.MaxDecimalPlacesValidator;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -89,11 +90,6 @@ public class TargetHistoryService {
         return saved;
     }
 
-    @Transactional
-    public TargetHistory updateTargetHistory(Long goalId, Long historyId, LocalDate validFrom, LocalDate validTo, BigDecimal value, Period period) {
-        return updateTargetHistory(goalId, historyId, validFrom, validTo, value, period, null);
-    }
-
     /**
      * Updates a target history record. The explicit {@code validTo} is
      * respected (null = open-ended, capped before a next record); it is
@@ -136,7 +132,7 @@ public class TargetHistoryService {
         if (value == null || value.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Target value must be positive");
         }
-        if (!org.techkinglabs.validation.MaxDecimalPlacesValidator.hasAtMostDecimalPlaces(value, 2)) {
+        if (!MaxDecimalPlacesValidator.hasAtMostDecimalPlaces(value, 2)) {
             throw new IllegalArgumentException("Target value must have at most 2 decimal places");
         }
     }
