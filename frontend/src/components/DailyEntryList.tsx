@@ -177,9 +177,10 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <select
-          className="form-input mb-0 w-auto"
+          className="form-input mb-0 sm:w-auto"
+          style={{ width: 'auto', flex: '1 1 12rem' }}
           value={goalFilter ?? ''}
           onChange={(event) => { setGoalFilter(event.target.value ? Number(event.target.value) : null); setPage(0); }}
           aria-label="Filter by goal"
@@ -191,20 +192,28 @@ const DailyEntryList: React.FC<DailyEntryListProps> = ({
             </option>
           ))}
         </select>
-        <input
-          type="date"
-          className="form-input mb-0 w-auto"
-          value={dateFrom}
-          onChange={(event) => { setDateFrom(event.target.value); setPage(0); }}
-          aria-label="From date"
-        />
-        <input
-          type="date"
-          className="form-input mb-0 w-auto"
-          value={dateTo}
-          onChange={(event) => { setDateTo(event.target.value); setPage(0); }}
-          aria-label="To date"
-        />
+        <label className="flex items-center gap-2 text-sm">
+          <span>From</span>
+          <input
+            type="date"
+            className="form-input mb-0"
+            style={{ width: 'auto', flex: '1 1 auto' }}
+            value={dateFrom}
+            onChange={(event) => { setDateFrom(event.target.value); setPage(0); }}
+            aria-label="From date"
+          />
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <span>To</span>
+          <input
+            type="date"
+            className="form-input mb-0"
+            style={{ width: 'auto', flex: '1 1 auto' }}
+            value={dateTo}
+            onChange={(event) => { setDateTo(event.target.value); setPage(0); }}
+            aria-label="To date"
+          />
+        </label>
         {hasFilters ? (
           <button type="button" className="btn btn-secondary mb-0" onClick={clearFilters}>
             Clear

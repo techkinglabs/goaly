@@ -19,6 +19,8 @@
    in a long list.
 ------------------------------------------------------------------- */
 :root {
+  /* Native controls (date picker icon/popup, scrollbars) follow theme */
+  color-scheme: light;
   /* Canvas & surfaces — distinct but cohesive blue/indigo/sky hues */
   --bg-page: #dde5ef;        /* soft blue-tinted off-white canvas */
   --bg-pane: #eef2f7;        /* blue left pane */
@@ -87,6 +89,7 @@
      page (darkest) -> panes -> cards -> nested sunken panels,
    neutral dark header, blue as accent only, visible borders. */
 .dark {
+  color-scheme: dark;
   --bg-page: #0a1120;        /* darkest navy canvas */
   --bg-pane: #142238;        /* panes a clear step lighter */
   --bg-pane-detail: #142238; /* same pane level both sides */
